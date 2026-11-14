@@ -1,6 +1,6 @@
 #include "uthread.h"
 #include "uthread_impl.h"
-#include <asm-generic/errno-base.h>
+#include <asm-generic/errno.h>
 #include <assert.h>
 #include <sys/mman.h>
 
@@ -12,6 +12,10 @@ int uthread_join(uthread_t thread, void **retval)
 
     if (!found) {
         return -EINVAL;
+    }
+
+    if (tcb == current_thread) {
+        return -EDEADLK;
     }
 
     UTHREAD_DEBUG("joining thread %s", tcb->name);
