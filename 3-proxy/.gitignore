@@ -1,0 +1,4 @@
+*.out
+*.s
+build 
+*.code-workspace
