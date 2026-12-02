@@ -1,0 +1,111 @@
+#include <assert.h>
+#include <pthread.h>
+#include <limits.h>
+#include <string.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <netinet/in.h>
+
+#include "proxy_defs.h"
+
+// returns file descriptor of a created socket
+// if fails -- returns -1
+static int create_listen_socket(int backlog_size) {
+	assert(backlog_size > 0);
+
+	int fd;
+	int errno_save;
+	int yes = 1;
+
+	fd = socket(AF_INET, SOCK_STREAM, 0);
+	if (fd == -1) {
+		goto failed_before_socket_creation;
+	}
+	
+	
+	if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)) == -1) {
+		goto failed;
+	}	
+
+	struct sockaddr_in proxy_addr;	
+	memset(&proxy_addr, 0, sizeof(proxy_addr));
+	proxy_addr.sin_family = AF_INET;
+	proxy_addr.sin_addr.s_addr = INADDR_ANY;
+	proxy_addr.sin_port = htons(80);
+
+
+	if (bind(fd, (struct sockaddr *)&proxy_addr, sizeof(proxy_addr)) == -1) {
+		goto failed;
+	}
+
+	
+	if (listen(fd, backlog_size) == -1) {
+		goto failed;
+	}
+
+	goto out;
+
+failed:
+	errno_save = errno;
+	if (close(fd) != 0) {
+		log_warn("Could not close socket (%d): %s",fd, strerror(errno));
+		errno = errno_save;
+	}
+failed_before_socket_creation:
+	return -1;
+out:
+	return fd;
+}
+
+
+static void listen_loop(int backlog_size) {
+    int listen_fd = create_listen_socket(backlog_size);
+	if (listen_fd == -1) {
+		log_fatal("Could not create listening socket: %s", strerror(errno));
+	} 
+    
+	// main listenr loop begins here
+	for (;;) {
+		struct sockaddr_in client_addr;
+		socklen_t socklen;
+		int client_fd = accept(listen_fd, (struct sockaddr *)&client_addr, &socklen);
+
+		if (client_fd == -1) {
+			log_error("Failed to accept new connetction: %s", strerror(errno));
+			continue;
+		}
+
+		// TODO: log about new conneciton
+
+		pthread_t thread; // TODO: do i need to save this thread? 
+		int err = pthread_create(&thread, NULL, client_thread_start, (void *)(intptr_t)(client_fd));
+		if (err) {
+			log_error("Could not create thread for new connection: %s. Limit of threads reached?", strerror(err));
+			if (close(client_fd) != 0) {
+				log_warn("Failed to close socket for client connection: %s", strerror(errno));
+				abort();
+			}
+		}
+
+    }
+
+	int err = close(listen_fd);
+	if (err == -1) {
+		log_warn("Failed to close listening socket: %s", strerror(errno));
+	}
+}
+
+void *listen_thread_start(void *arg) {
+	intptr_t backlog_size = (intptr_t)arg; 
+	if (backlog_size > INT_MAX) {
+		log_fatal("Got backlog_size is more then maximum allowed: %zu", backlog_size);
+	} 
+
+
+	log_info("Starting listening loop");
+	listen_loop((int)backlog_size);
+
+	return NULL;
+}
+
