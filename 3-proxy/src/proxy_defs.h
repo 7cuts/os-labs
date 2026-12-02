@@ -1,15 +1,11 @@
 #ifndef PROXY_DEFS_H
 #define PROXY_DEFS_H
 
-// for logging
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
 
-
-// for log.c
-
-
+// log.c
 typedef enum LogLevel {
     LEVEL_DEBUG,
     LEVEL_INFO,
