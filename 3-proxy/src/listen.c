@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <bits/pthreadtypes.h>
 #include <pthread.h>
 #include <limits.h>
 #include <string.h>
@@ -32,7 +33,7 @@ static int create_listen_socket(int backlog_size) {
 	memset(&proxy_addr, 0, sizeof(proxy_addr));
 	proxy_addr.sin_family = AF_INET;
 	proxy_addr.sin_addr.s_addr = INADDR_ANY;
-	proxy_addr.sin_port = htons(80);
+	proxy_addr.sin_port = htons(8080);
 
 
 	if (bind(fd, (struct sockaddr *)&proxy_addr, sizeof(proxy_addr)) == -1) {
@@ -68,7 +69,7 @@ static void listen_loop(int backlog_size) {
 	// main listenr loop begins here
 	for (;;) {
 		struct sockaddr_in client_addr;
-		socklen_t socklen;
+		socklen_t socklen = sizeof(client_addr);
 		int client_fd = accept(listen_fd, (struct sockaddr *)&client_addr, &socklen);
 
 		if (client_fd == -1) {
@@ -78,8 +79,12 @@ static void listen_loop(int backlog_size) {
 
 		// TODO: log about new conneciton
 
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
+		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
 		pthread_t thread; // TODO: do i need to save this thread? 
-		int err = pthread_create(&thread, NULL, client_thread_start, (void *)(intptr_t)(client_fd));
+		int err = pthread_create(&thread, &attr, client_thread_start, (void *)(intptr_t)(client_fd));
+		pthread_attr_destroy(&attr);
 		if (err) {
 			log_error("Could not create thread for new connection: %s. Limit of threads reached?", strerror(err));
 			if (close(client_fd) != 0) {

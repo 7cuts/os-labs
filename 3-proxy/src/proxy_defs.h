@@ -45,7 +45,7 @@ void log_general(LogLevel level, const char *format, ...);
 
 
 #define log_error(format, ...) log_general(LEVEL_ERROR, format, ##__VA_ARGS__)
-#define log_fatal(format, ...) log_general(LEVEL_FATAL, format, ##__VA_ARGS__); abort()
+#define log_fatal(format, ...) do {log_general(LEVEL_FATAL, format, ##__VA_ARGS__); abort();} while(0)
 
 
 
