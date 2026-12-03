@@ -13,34 +13,100 @@
 #include "proxy_defs.h"
 #include "lib/picohttpparser.h"
 
-#define CLIENT_HANDLER_BUF_SIZE 4096
+#define CLIENT_REQUSET_BUF_SIZE 4096
+#define CLIENT_RESPONSE_BUF_SIZE 8192
+#define CLIENT_REQUEST_MAX_HEADERS 100
+#define CLIENT_RESPONSE_MAX_HEADERS 100
 
 #define PICOHTTP_ERR -1
 #define PICOHTTP_CONT -2
 
-typedef struct http_request {
+typedef struct Http_Request {
     int         nparsed;
     int         minor_version;
-    char        buf[4096];
-    const char *method;
-    const char *path;
+
+    char        buf[CLIENT_REQUSET_BUF_SIZE];
     size_t      buf_len; 
-    size_t prev_buf_len;
+    size_t      prev_buf_len;
+
+    const char *method; // points into buf
     size_t      method_len;
+
+    const char *path;   // points into buf
     size_t      path_len;
-    struct phr_header headers[100];
+
+    struct phr_header headers[CLIENT_REQUEST_MAX_HEADERS];
     size_t      num_headers;
 } Http_Request;
 
-typedef enum req_status {
-    REQ_OK,
-    REQ_PARSE_ERR,
-    REQ_IO_ERR,
-    REQ_EOF,
-    REQ_TOO_LONG_ERR
-} Req_Status;
+typedef struct Http_Response {
+    int         nparsed; // status, headers, 2 empty strings
+    int         minor_version;
+    int         status_code;
 
-static Req_Status parse_request(int sock_fd, Http_Request *req) {
+    char        buf[CLIENT_RESPONSE_BUF_SIZE];
+    size_t      buf_len;
+    size_t      prev_buf_len;
+
+    const char  *msg; // points into buf
+    size_t      msg_len;
+
+    struct phr_header headers[CLIENT_RESPONSE_MAX_HEADERS];
+    size_t      num_headers;
+
+} Http_Response;
+
+typedef enum Status {
+    STATUS_OK,
+    STATUS_PARSE_ERR,
+    STATUS_IO_ERR,
+    STATUS_EOF,
+    STATUS_TOO_LONG_ERR
+} Status;
+
+static Status recv_response(int sock_fd, Http_Response *resp) {
+    memset(resp, 0, sizeof(*resp)); // TODO: do i really need it? 
+    resp->num_headers = CLIENT_RESPONSE_MAX_HEADERS; // phr_parse_response accept this as in-out param
+
+    for (;;) {
+        ssize_t nread;
+        while ((nread = read(sock_fd, resp->buf + resp->buf_len, sizeof(resp->buf) - resp->buf_len)) == -1
+            && errno == EINTR)
+            ; 
+        
+        if (nread == 0)     
+            return STATUS_EOF;
+
+        if (nread < 0)      
+            return STATUS_IO_ERR;
+        
+
+        resp->prev_buf_len = resp->buf_len;
+        resp->buf_len += nread;
+
+        resp->nparsed = phr_parse_response(resp->buf, resp->buf_len, 
+            &resp->minor_version, 
+            &resp->status_code, 
+            &resp->msg, &resp->msg_len, 
+            resp->headers, &resp->num_headers, resp->prev_buf_len);
+        
+        if (resp->nparsed > 0)  
+            return STATUS_OK;
+        
+
+        if (resp->nparsed == PICOHTTP_ERR)  
+            return STATUS_PARSE_ERR;
+        
+
+        assert(resp->nparsed == PICOHTTP_CONT);
+
+        if (resp->buf_len == sizeof(resp->buf)) 
+            return STATUS_TOO_LONG_ERR;
+    }
+}
+
+static Status recv_request(int sock_fd, Http_Request *req) {
+    memset(req, 0, sizeof(*req)); // TODO: do i really nied it?
     ssize_t nread;
     for (;;) {
         // read the requeset
@@ -49,10 +115,10 @@ static Req_Status parse_request(int sock_fd, Http_Request *req) {
             ; 
         
         if (nread == 0) {
-            return REQ_EOF;
+            return STATUS_EOF;
         }
         if (nread < 0) {
-            return REQ_IO_ERR;
+            return STATUS_IO_ERR;
         }
 
         req->prev_buf_len = req->buf_len;
@@ -70,16 +136,16 @@ static Req_Status parse_request(int sock_fd, Http_Request *req) {
 
         if (req->nparsed > 0) {
             // successfully parsed the request
-            return REQ_OK;
+            return STATUS_OK;
         } else if (req->nparsed == PICOHTTP_ERR) {
-            return REQ_PARSE_ERR;
+            return STATUS_PARSE_ERR;
         } 
           
         // request is incomplete. continue the lopp
         assert(req->nparsed == PICOHTTP_CONT);
 
         if (req->buf_len == sizeof(req->buf)) {
-            return REQ_TOO_LONG_ERR;
+            return STATUS_TOO_LONG_ERR;
         }
     }
 }
@@ -104,7 +170,7 @@ static bool parse_target(const char *url, size_t len, Target *t) {
     const char *p = url + scheme_len;
     const char *end = url + len;
 
-    // authority
+    // authorit;
     const char *slash = memchr(p, '/', end - p);
     const char *auth_end = slash ? slash : end;
 
@@ -114,24 +180,25 @@ static bool parse_target(const char *url, size_t len, Target *t) {
         p = at + 1;
     }    
 
-    const char *host_start, *host_end, *port_start, *port_end;
-    if (p < auth_end && *p == '[') {
+    const char *host_start = p, *host_end, *port_start = NULL; 
+    if (p < auth_end && *p == '[') {    // for IPv6: [::1]:PORT
         host_start = p + 1;
         const char *rb = memchr(p, ']', auth_end - p);
         if(!rb) {
-            return -1;
+            return false;
         } 
         host_end = rb;
 
         if (rb + 1 < auth_end) {
             if (rb[1] != ':') {
-                return -1;
+                return false;
             }
             port_start = rb + 2;
         }
     } else {
         const char *colon = memchr(p, ':', auth_end - p);
         host_end = colon ? colon : auth_end;
+        if (colon) port_start = colon + 1;
     }
 
     size_t host_len = host_end - host_start;
@@ -145,7 +212,7 @@ static bool parse_target(const char *url, size_t len, Target *t) {
     if (port_start && port_start < auth_end) {
         size_t port_len = auth_end - port_start;
         if (port_len >= sizeof(t->port)) {
-            return -1;
+            return false;
         }
      
         memcpy(t->port, port_start, port_len);
@@ -183,8 +250,8 @@ static inline bool is_get_method(const char *method, size_t method_len) {
 // 0 on success
 // -1 and errno is set on error
 static int send_all(int sock_fd, const char *buf, size_t len) {
-    for(ssize_t nsend; len > 0; buf += nsend, len-=nsend) {
-        nsend = send(sock_fd, buf, len, MSG_NOSIGNAL);
+    while (len > 0) {
+        ssize_t nsend = send(sock_fd, buf, len, MSG_NOSIGNAL);
         if (nsend == -1) {
             if (errno == EINTR) {
                 continue;
@@ -195,7 +262,6 @@ static int send_all(int sock_fd, const char *buf, size_t len) {
         buf += nsend;
         len -= nsend;
     }
-
     return 0;
 }
 
@@ -208,28 +274,22 @@ static int send_error(int sock_fd, int code, const char *reason) {
         "Connection: close\r\n"
         "\r\n",
         code, reason);
-    send_all(sock_fd, head, head_len);
+    
+    return send_all(sock_fd, head, head_len);
 }
 
 // returns file descriptor of a new connection 
 // if fails return -1 
-static int connect_to_server(int sock_fd, const Http_Request *req, const Target *target) {
-    if (!is_get_method(req->method, req->method_len)) {
-        // send 501 to client
-        send_error(sock_fd, 501, "Not implemented");
-        return -1;
-    }
-
-
+static int connect_to_server(const Target *target) {
     struct addrinfo hint = {
         .ai_family = AF_UNSPEC, // IPv4 or IPv6
         .ai_socktype = SOCK_STREAM, // TCP
     };
 
     struct addrinfo *res;
-    int err = getaddrinfo(target.host, target.port, &hint, &res);
+    int err = getaddrinfo(target->host, target->port, &hint, &res);
     if (err) {
-        log_error("Failed to getaddrinfo(): %s", gai_strerror(errno));
+        log_error("Failed to getaddrinfo(): %s", gai_strerror(err));
         return -1;
     }
 
@@ -246,10 +306,10 @@ static int connect_to_server(int sock_fd, const Http_Request *req, const Target 
             break;
         } 
 
-        log_error("Could not create socket for connection to server: %s. May by out of socket limit?", strerror(errno));
+        log_error("Could not connect to server: %s. May by out of socket limit?", strerror(errno));
 
         if (close(fd) == -1) {
-            log_warn("Could not to close socket for server connection: %s", strerror(errno));
+            log_warn("Could not close socket for server connection: %s", strerror(errno));
         }
         fd = -1;
     }
@@ -259,39 +319,33 @@ static int connect_to_server(int sock_fd, const Http_Request *req, const Target 
 }
 
 
-
-    
-    // 1. parse path, server and optionally port
-    // 2. check if we using GET method. otherwise return 501 (Not Implemented)
-    // 3. getaddrinfo() -> connect() to server 
-    // 4. GET /path HTTP/1.0. 
-    //    
-    //    Host: host name
-    //    Connection: close
-    // 5. Read response and immediately send it to client
-    // 6. Close outgoing socket and return.
-
-
+// TODO: reuse 1 buffer for requset, send and response. not 3 separate buffers 
 void *client_thread_start(void *arg) {
     int sock_fd = (int)(intptr_t)arg;
     assert(sock_fd > 0);
     char out[4096];
 
     Http_Request req = {0};
-    Req_Status status = parse_request(sock_fd, &req);
+    Status status = recv_request(sock_fd, &req);
 
     switch(status) {
-    case REQ_OK: break;
-    case REQ_PARSE_ERR: 
+    case STATUS_OK: break;
+    case STATUS_PARSE_ERR: 
         log_warn("Failed to parse request from connection (probably syntax error)");
         goto out;
-    case REQ_IO_ERR: 
+    case STATUS_IO_ERR: 
         log_error("IO error while parsing request from connection: %s", strerror(errno));
         goto out;
-    case REQ_EOF: 
+    case STATUS_EOF: 
         goto out;
-    case REQ_TOO_LONG_ERR: 
+    case STATUS_TOO_LONG_ERR: 
         log_warn("Failed to parse request from connection: it is too long");
+        goto out;
+    }
+
+    if (!is_get_method(req.method, req.method_len)) {
+        log_warn("Client requested not GET method. Sending 501: Not implemented.");
+        send_error(sock_fd, 501, "Not implemented");
         goto out;
     }
 
@@ -299,12 +353,13 @@ void *client_thread_start(void *arg) {
     if (!parse_target(req.path, req.path_len, &target)) {
         log_warn("Failed to parse target from url: %.*s", 
             (int)req.path_len, req.path);
-        return NULL;
+        goto out;
     }
 
-    int serv_fd = connect_to_server(sock_fd, &req, &target);
+    int serv_fd = connect_to_server(&target);
     if (serv_fd == -1) {
         log_error("Failed to connect to server!");
+        send_error(sock_fd, 502, "Bad Gateway");
         goto out;
     }
 
@@ -315,13 +370,44 @@ void *client_thread_start(void *arg) {
         "Connection: close\r\n"
         "\r\n",
         target.path, target.host, target.port); 
+
+    if (out_len < 0 /* overflowed */ || (size_t)out_len >= sizeof(out)) {
+        send_error(sock_fd, 400, "Bad request");
+        goto cleanup_serv;
+    }
     
-        if (send_all(sock_fd, out, out_len) == -1) {
-            log_warn("Failed to send request to %s: %s", target.host, strerror(errno));
-            send_error(sock_fd, 502, "Bad Gateway");
-            close(serv_fd);
+    if (send_all(serv_fd, out, out_len) == -1) {
+        log_warn("Failed to send request to %s: %s", target.host, strerror(errno));
+        send_error(sock_fd, 502, "Bad Gateway");
+        goto cleanup_serv;
+    }
+
+
+    // wait response from server
+    Http_Response resp;
+    status = recv_response(serv_fd, &resp);
+
+    if (status != STATUS_OK) {
+        send_error(sock_fd, 502, "Bad Gateway");
+        goto cleanup_serv;
+    }
+
+    // TODO: cache if resp.status_code == 200
+    // TODO: what if server returns HTTP/1.1 -> need to replace to HTTP/1.0
+    if (send_all(sock_fd, resp.buf, resp.buf_len) == 0) {
+        for (;;) {
+            // if server has something more 
+            ssize_t n = read(serv_fd, out/* reuse this buffer */, sizeof(out));
+            if (n == -1 && errno == EINTR) continue;
+            if (n <= 0) break;
+            if (send_all(sock_fd, resp.buf, n) == -1) break;
         }
-        // wait response here...
+    }
+
+cleanup_serv:
+    if (close(serv_fd) == -1) {
+        log_warn("Failed to close server socket (%d): %s", serv_fd, strerror(errno));
+    }
 
 out:
     if (close(sock_fd) == -1) {
