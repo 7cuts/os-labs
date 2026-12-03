@@ -5,6 +5,19 @@
 #include <stdlib.h>
 #include <stdbool.h>
 
+
+#define CLIENT_REQUSET_BUF_SIZE 4096
+#define CLIENT_RESPONSE_BUF_SIZE 8192
+#define CLIENT_REQUEST_MAX_HEADERS 100
+#define CLIENT_RESPONSE_MAX_HEADERS 100
+
+// for printf: print example.com or [::1]
+#define HOST_FMT          "%s%s%s"
+#define HOST_ARG(host)    (host_is_ipv6(host) ? "[" : ""), (host), (host_is_ipv6(host) ? "]" : "")
+// host:port
+#define ADDR_FMT              HOST_FMT ":%s"
+#define ADDR_ARG(host, port)  HOST_ARG(host), (port)
+
 // log.c
 typedef enum LogLevel {
     LEVEL_DEBUG,
