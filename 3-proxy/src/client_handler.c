@@ -1,5 +1,7 @@
+#include <arpa/inet.h>
 #include <assert.h>
 #include <errno.h>
+#include <netinet/in.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +15,8 @@
 #include "proxy_defs.h"
 #include "lib/picohttpparser.h"
 
+_Thread_local char peer[INET6_ADDRSTRLEN + 8 /*port len*/];
+
 #define CLIENT_REQUSET_BUF_SIZE 4096
 #define CLIENT_RESPONSE_BUF_SIZE 8192
 #define CLIENT_REQUEST_MAX_HEADERS 100
@@ -20,6 +24,14 @@
 
 #define PICOHTTP_ERR -1
 #define PICOHTTP_CONT -2
+
+// host: example.com or [::1]
+#define HOST_FMT          "%s%s%s"
+#define HOST_ARG(host)    (host_is_ipv6(host) ? "[" : ""), (host), (host_is_ipv6(host) ? "]" : "")
+
+// host:port
+#define ADDR_FMT              HOST_FMT ":%s"
+#define ADDR_ARG(host, port)  HOST_ARG(host), (port)
 
 typedef struct Http_Request {
     int         nparsed;
@@ -170,7 +182,7 @@ static bool parse_target(const char *url, size_t len, Target *t) {
     const char *p = url + scheme_len;
     const char *end = url + len;
 
-    // authorit;
+    // author;
     const char *slash = memchr(p, '/', end - p);
     const char *auth_end = slash ? slash : end;
 
@@ -278,6 +290,12 @@ static int send_error(int sock_fd, int code, const char *reason) {
     return send_all(sock_fd, head, head_len);
 }
 
+static inline bool host_is_ipv6(const char *host) {
+    return strchr(host, ':') != NULL;
+}
+
+
+
 // returns file descriptor of a new connection 
 // if fails return -1 
 static int connect_to_server(const Target *target) {
@@ -289,7 +307,7 @@ static int connect_to_server(const Target *target) {
     struct addrinfo *res;
     int err = getaddrinfo(target->host, target->port, &hint, &res);
     if (err) {
-        log_error("Failed to getaddrinfo(): %s", gai_strerror(err));
+        plog_error(peer, "Failed to getaddrinfo(): %s", gai_strerror(err));
         return -1;
     }
 
@@ -306,10 +324,17 @@ static int connect_to_server(const Target *target) {
             break;
         } 
 
-        log_error("Could not connect to server: %s. May by out of socket limit?", strerror(errno));
+        plog_general(peer,
+                    errno == ENETUNREACH  ? LEVEL_INFO : 
+                    errno == ETIMEDOUT    ? LEVEL_INFO :
+                    errno == ECONNREFUSED ? LEVEL_INFO : LEVEL_ERROR,
+                    "Failed to connect to " ADDR_FMT " due to: %s",
+                    ADDR_ARG(target->host, target->port), strerror(errno));
+
+
 
         if (close(fd) == -1) {
-            log_warn("Could not close socket for server connection: %s", strerror(errno));
+            plog_warn(peer, "Could not close socket for server connection: %s", strerror(errno));
         }
         fd = -1;
     }
@@ -318,6 +343,34 @@ static int connect_to_server(const Target *target) {
     return fd;
 }
 
+static void format_peer(int sock_fd, char *buf, size_t buf_len) {
+    struct sockaddr s;
+    socklen_t s_len = sizeof(s);
+
+    if (getpeername(sock_fd, &s, &s_len) == -1) {
+        log_error("Cannot get peer name from socket (%d): %s", sock_fd, strerror(errno));
+        snprintf(buf, buf_len, "?unknown?");
+        return;
+    }
+
+    char ip[INET6_ADDRSTRLEN];
+    uint16_t port;
+
+    if (s.sa_family == AF_INET) {
+        struct sockaddr_in *sin = (struct sockaddr_in *)&s;
+        inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
+        port = ntohs(sin->sin_port);
+    } else if (s.sa_family == AF_INET6) {
+        struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)&s;
+        inet_ntop(AF_INET6, &sin6, ip, sizeof(ip));
+        port = ntohs(sin6->sin6_port);
+    } else {
+        log_error("unknown socket family: %d", s.sa_family);
+        snprintf(buf, buf_len, "?unknown_family?");
+        return;
+    }
+    snprintf(buf, buf_len, "%s:%u", ip, port);
+}
 
 // TODO: reuse 1 buffer for requset, send and response. not 3 separate buffers 
 void *client_thread_start(void *arg) {
@@ -325,40 +378,43 @@ void *client_thread_start(void *arg) {
     assert(sock_fd > 0);
     char out[4096];
 
+    format_peer(sock_fd, peer, sizeof(peer));
+    plog_info(peer, "Connected");
+
     Http_Request req = {0};
     Status status = recv_request(sock_fd, &req);
 
     switch(status) {
     case STATUS_OK: break;
     case STATUS_PARSE_ERR: 
-        log_warn("Failed to parse request from connection (probably syntax error)");
+        plog_warn(peer, "Failed to parse request(probably syntax error)");
         goto out;
     case STATUS_IO_ERR: 
-        log_error("IO error while parsing request from connection: %s", strerror(errno));
+        plog_error(peer, "IO error while parsing request: %s", strerror(errno));
         goto out;
     case STATUS_EOF: 
         goto out;
     case STATUS_TOO_LONG_ERR: 
-        log_warn("Failed to parse request from connection: it is too long");
+        plog_warn(peer, "Request is too long");
         goto out;
     }
 
     if (!is_get_method(req.method, req.method_len)) {
-        log_warn("Client requested not GET method. Sending 501: Not implemented.");
+        plog_warn(peer, "Not a GET method. Sending 501: Not implemented.");
         send_error(sock_fd, 501, "Not implemented");
         goto out;
     }
 
     Target target;
     if (!parse_target(req.path, req.path_len, &target)) {
-        log_warn("Failed to parse target from url: %.*s", 
+        plog_warn(peer, "Failed to parse url: %.*s", 
             (int)req.path_len, req.path);
         goto out;
     }
 
     int serv_fd = connect_to_server(&target);
     if (serv_fd == -1) {
-        log_error("Failed to connect to server!");
+        // logging has done in function
         send_error(sock_fd, 502, "Bad Gateway");
         goto out;
     }
@@ -366,10 +422,10 @@ void *client_thread_start(void *arg) {
 
     int out_len = snprintf(out, sizeof(out),
         "GET %s HTTP/1.0\r\n"
-        "Host: %s:%s\r\n"
+        "Host: " ADDR_FMT "\r\n"
         "Connection: close\r\n"
         "\r\n",
-        target.path, target.host, target.port); 
+        target.path, ADDR_ARG(target.host, target.port)); 
 
     if (out_len < 0 /* overflowed */ || (size_t)out_len >= sizeof(out)) {
         send_error(sock_fd, 400, "Bad request");
@@ -400,21 +456,20 @@ void *client_thread_start(void *arg) {
             ssize_t n = read(serv_fd, out/* reuse this buffer */, sizeof(out));
             if (n == -1 && errno == EINTR) continue;
             if (n <= 0) break;
-            if (send_all(sock_fd, resp.buf, n) == -1) break;
+            if (send_all(sock_fd, out, n) == -1) break;
         }
     }
 
 cleanup_serv:
     if (close(serv_fd) == -1) {
-        log_warn("Failed to close server socket (%d): %s", serv_fd, strerror(errno));
+        plog_warn(peer, "Failed to close server socket (%d): %s", serv_fd, strerror(errno));
     }
 
 out:
     if (close(sock_fd) == -1) {
-        log_warn("Failed to close socket (%d) for client: %s", sock_fd, strerror(errno));
+        plog_warn(peer, "Failed to close socket (%d) for client: %s", sock_fd, strerror(errno));
     }
-    log_info("Connection TODO closed");
-
+    plog_info(peer, "Conneciton closed");
 
     return NULL;
 }

@@ -21,6 +21,9 @@ typedef enum LogLevel {
 bool log_init(const char *filename);
 void log_general(LogLevel level, const char *format, ...);
 
+#define plog_general(peer, level, fmt, ...) \
+    log_general((level),"[%s] " fmt, (peer), ##__VA_ARGS__);
+
 #if LOG_LEVEL <= LEVEL_DEBUG
 #define log_debug(format, ...) log_general(LEVEL_DEBUG, format, ##__VA_ARGS__)
 #else
@@ -43,6 +46,11 @@ void log_general(LogLevel level, const char *format, ...);
 #define log_error(format, ...) log_general(LEVEL_ERROR, format, ##__VA_ARGS__)
 #define log_fatal(format, ...) do {log_general(LEVEL_FATAL, format, ##__VA_ARGS__); abort();} while(0)
 
+// plog -- peer log
+#define plog_info(peer, fmt, ...)  log_info( "[%s] " fmt, peer, ##__VA_ARGS__)
+#define plog_warn(peer, fmt, ...)  log_warn( "[%s] " fmt, peer, ##__VA_ARGS__)
+#define plog_error(peer, fmt, ...) log_error("[%s] " fmt, peer, ##__VA_ARGS__)
+#define plog_fatal(peer, fmt, ...) log_error("[%s] " fmt, peer, ##__VA_ARGS__)
 
 
 // from client_handler.c
