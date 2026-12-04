@@ -20,6 +20,13 @@
 
 #define WORKING_TIME_SECONDS 30
 
+// TODO: показать, что с мутексом ломается а без лочки не ломается
+// ну или каунтер 
+
+// TODO: сравнить с обычными мутексами и спинлоками -O2 (тесты + реализация)
+
+// TODO: почему fast userspace mutex?? 
+
 void set_cpu(int n) {
 	int err;
 	cpu_set_t cpuset;

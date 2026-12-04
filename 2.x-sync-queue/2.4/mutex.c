@@ -6,13 +6,13 @@
 #include "my_syscall.h"
 
 #include <asm-generic/errno-base.h>
-#include <errno.h>
+#include <errno.h>  // do not use errno! included only for constants
 #include <linux/futex.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 
 #include <stdio.h>
-#undef errno // do not use errno! included only for constants
+
 
 
 #define MUTEX_UNLOCKED 0
