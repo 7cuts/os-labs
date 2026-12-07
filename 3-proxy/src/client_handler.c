@@ -18,6 +18,7 @@
 #include "send.h"
 #include "proxy_defs.h"
 #include "log.h"
+#include "peer.h"
 
 
 _Thread_local char peer[INET6_ADDRSTRLEN + 8 /*port len*/];
@@ -29,87 +30,6 @@ static inline bool is_get_method(const char *method, size_t method_len) {
 
 
 
-static inline bool host_is_ipv6(const char *host) {
-    return strchr(host, ':') != nullptr;
-}
-
-
-
-// returns file descriptor of a new connection 
-// if fails return -1 
-static int connect_to_server(const Http_Request_Target *target) {
-    struct addrinfo hint = {
-        .ai_family = AF_UNSPEC, // IPv4 or IPv6
-        .ai_socktype = SOCK_STREAM, // TCP
-    };
-
-    struct addrinfo *res;
-    int err = getaddrinfo(target->host, target->port, &hint, &res);
-    if (err) {
-        plog_error(peer, "Failed to getaddrinfo(): %s", gai_strerror(err));
-        return -1;
-    }
-
-    int fd = -1;
-    for (struct addrinfo *ptr = res; ptr != nullptr; ptr = ptr->ai_next) {
-        fd = socket(ptr->ai_family, ptr->ai_socktype, ptr->ai_protocol);
-
-        if (fd == -1) {
-            continue;
-        }
-
-        err = connect(fd, ptr->ai_addr, ptr->ai_addrlen);
-        if (err == 0) {
-            break;
-        } 
-
-        plog_general(peer,
-                    errno == ENETUNREACH  ? LEVEL_INFO : 
-                    errno == ETIMEDOUT    ? LEVEL_INFO :
-                    errno == ECONNREFUSED ? LEVEL_INFO : LEVEL_ERROR,
-                    "Failed to connect to " ADDR_FMT " due to: %s",
-                    ADDR_ARG(target->host, target->port), strerror(errno));
-
-
-
-        if (close(fd) == -1) {
-            plog_warn(peer, "Could not close socket for server connection: %s", strerror(errno));
-        }
-        fd = -1;
-    }
-
-    freeaddrinfo(res);
-    return fd;
-}
-
-static void peer2str(int sock_fd, char *buf, size_t buf_len) {
-    struct sockaddr s;
-    socklen_t s_len = sizeof(s);
-
-    if (getpeername(sock_fd, &s, &s_len) == -1) {
-        log_error("Cannot get peer name from socket (%d): %s", sock_fd, strerror(errno));
-        snprintf(buf, buf_len, "?unknown?");
-        return;
-    }
-
-    char ip[INET6_ADDRSTRLEN];
-    uint16_t port;
-
-    if (s.sa_family == AF_INET) {
-        struct sockaddr_in *sin = (struct sockaddr_in *)&s;
-        inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
-        port = ntohs(sin->sin_port);
-    } else if (s.sa_family == AF_INET6) {
-        struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)&s;
-        inet_ntop(AF_INET6, &sin6, ip, sizeof(ip));
-        port = ntohs(sin6->sin6_port);
-    } else {
-        log_error("unknown socket family: %d", s.sa_family);
-        snprintf(buf, buf_len, "?unknown_family?");
-        return;
-    }
-    snprintf(buf, buf_len, "%s:%u", ip, port);
-}
 
 // TODO: reuse 1 buffer for requset, send and response. not 3 separate buffers 
 void *client_thread_start(void *arg) {

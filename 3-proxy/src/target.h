@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-typedef struct Target {
+typedef struct Http_Request_Target {
     char host[256];
     char port[8];
     char path[2048];
