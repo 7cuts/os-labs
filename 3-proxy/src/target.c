@@ -31,7 +31,7 @@ bool parse_target(const char *url, size_t len, Target *t) {
         p = at + 1;
     }    
 
-    const char *host_start = p, *host_end, *port_start = NULL; 
+    const char *host_start = p, *host_end, *port_start = nullptr; 
     if (p < auth_end && *p == '[') {    // for IPv6: [::1]:PORT
         host_start = p + 1;
         const char *rb = memchr(p, ']', auth_end - p);

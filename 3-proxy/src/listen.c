@@ -112,6 +112,6 @@ void *listen_thread_start(void *arg) {
 	log_info("Starting listening loop");
 	listen_loop((int)backlog_size);
 
-	return NULL;
+	return nullptr;
 }
 

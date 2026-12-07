@@ -25,7 +25,7 @@ static void log_v(LogLevel level, const char *format, va_list args) {
     }
 
     // префикс уровня (по желанию)
-    const char *name = NULL;
+    const char *name = nullptr;
     switch (level) {
         case LEVEL_DEBUG: name = "DEBUG"; break;
         case LEVEL_WARN: name = "WARN"; break;
@@ -33,7 +33,7 @@ static void log_v(LogLevel level, const char *format, va_list args) {
         case LEVEL_ERROR: name = "ERROR"; break;
         case LEVEL_FATAL: name = "FATAL"; break; 
     } 
-    assert(name != NULL);
+    assert(name != nullptr);
 
     fprintf(logfile, "[%s] ", name);
 

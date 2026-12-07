@@ -29,7 +29,7 @@ static inline bool is_get_method(const char *method, size_t method_len) {
 
 
 static inline bool host_is_ipv6(const char *host) {
-    return strchr(host, ':') != NULL;
+    return strchr(host, ':') != nullptr;
 }
 
 
@@ -50,7 +50,7 @@ static int connect_to_server(const Target *target) {
     }
 
     int fd = -1;
-    for (struct addrinfo *ptr = res; ptr != NULL; ptr = ptr->ai_next) {
+    for (struct addrinfo *ptr = res; ptr != nullptr; ptr = ptr->ai_next) {
         fd = socket(ptr->ai_family, ptr->ai_socktype, ptr->ai_protocol);
 
         if (fd == -1) {
@@ -209,5 +209,5 @@ out:
     }
     plog_info(peer, "Conneciton closed");
 
-    return NULL;
+    return nullptr;
 }
