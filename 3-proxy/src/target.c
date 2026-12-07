@@ -9,7 +9,7 @@
 
 // simple url parser. may be it can produce more good errors
 // but i do not have time to do it right now...
-bool parse_target(const char *url, size_t len, Target *t) {
+bool parse_target(const char *url, size_t len, Request_Target *t) {
    const char scheme[] = "http://";
     const size_t scheme_len = sizeof(scheme) - 1;
 

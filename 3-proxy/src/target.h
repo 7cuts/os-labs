@@ -7,9 +7,9 @@ typedef struct Target {
     char host[256];
     char port[8];
     char path[2048];
-} Target;
+} Http_Request_Target;
 
 
-bool parse_target(const char *url, size_t len, Target *t);
+bool parse_target(const char *url, size_t len, Http_Request_Target *t);
 
 #endif

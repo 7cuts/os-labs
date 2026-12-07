@@ -36,7 +36,7 @@ static inline bool host_is_ipv6(const char *host) {
 
 // returns file descriptor of a new connection 
 // if fails return -1 
-static int connect_to_server(const Target *target) {
+static int connect_to_server(const Http_Request_Target *target) {
     struct addrinfo hint = {
         .ai_family = AF_UNSPEC, // IPv4 or IPv6
         .ai_socktype = SOCK_STREAM, // TCP
@@ -81,7 +81,7 @@ static int connect_to_server(const Target *target) {
     return fd;
 }
 
-static void format_peer(int sock_fd, char *buf, size_t buf_len) {
+static void peer2str(int sock_fd, char *buf, size_t buf_len) {
     struct sockaddr s;
     socklen_t s_len = sizeof(s);
 
@@ -116,7 +116,7 @@ void *client_thread_start(void *arg) {
     assert(sock_fd > 0);
     char out[4096];
 
-    format_peer(sock_fd, peer, sizeof(peer));
+    peer2str(sock_fd, peer, sizeof(peer));
     plog_info(peer, "Connected");
 
     Http_Request req = {0};
@@ -143,9 +143,9 @@ void *client_thread_start(void *arg) {
         goto out;
     }
 
-    Target target;
+    Http_Request_Target target;
     if (!parse_target(req.path, req.path_len, &target)) {
-        plog_warn(peer, "Failed to parse url: %.*s", 
+        plog_warn(peer, "Failed to parse target in http request: %.*s", 
             (int)req.path_len, req.path);
         goto out;
     }
@@ -190,7 +190,7 @@ void *client_thread_start(void *arg) {
     // TODO: what if server returns HTTP/1.1 -> need to replace to HTTP/1.0
     if (send_all(sock_fd, resp.buf, resp.buf_len) == 0) {
         for (;;) {
-            // if server has something more 
+            // if server has something more than we can store in response buffer
             ssize_t n = read(serv_fd, out/* reuse this buffer */, sizeof(out));
             if (n == -1 && errno == EINTR) continue;
             if (n <= 0) break;
