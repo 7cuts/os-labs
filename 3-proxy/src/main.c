@@ -6,7 +6,7 @@
 
 int main(int argc, char **argv) {
 
-    if (errno = 0, log_init(NULL /* to stderr*/) == false) {
+    if (errno = 0, log_init(nullptr /* to stderr*/) == false) {
         fprintf(stderr, "ERROR: failed to init logger. errrno = %s", strerror(errno));
         return 1;
     }

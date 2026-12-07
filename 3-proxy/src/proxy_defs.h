@@ -67,7 +67,6 @@ void log_general(LogLevel level, const char *format, ...);
 
 
 // from client_handler.c
-void *client_thread_start(void *arg);
 
 
 // from listen.c

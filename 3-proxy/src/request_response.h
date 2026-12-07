@@ -3,8 +3,8 @@
 
 #include <stddef.h>
 
-#include "../proxy_defs.h"
-#include "../parser/picohttpparser.h"
+#include "proxy_defs.h"
+#include "parser/picohttpparser.h"
 
 typedef enum Status {
     STATUS_OK,

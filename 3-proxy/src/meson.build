@@ -1,14 +1,18 @@
-project('lab-proxy', 'c')
+project(
+  'lab-proxy', 
+  'c', 
+  default_options: ['c_std=c23',])
 
 sources = ['parser/picohttpparser.c', 
             'main.c', 
             'log.c', 
             'listen.c', 
-            'client/handler.c',
-            'client/request_response.c',
-            'client/send.c',
-            'client/target.c']
+            'client_handler.c',
+            'request_response.c',
+            'send.c',
+            'target.c']
 
 
+dep_thread = dependency('threads')
 
-executable('proxy', sources)
+executable('proxy', sources, dependencies: dep_thread)

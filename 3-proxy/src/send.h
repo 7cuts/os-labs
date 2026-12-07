@@ -1,7 +1,6 @@
 #ifndef SEND_H
 #define SEND_H
 
-
 #include <stddef.h>
 
 // return 0 on success. -1 and errno is set on error

@@ -1,7 +1,7 @@
 #include <assert.h>
-#include <bits/pthreadtypes.h>
 #include <pthread.h>
 #include <limits.h>
+#include <stdint.h>
 #include <string.h>
 #include <errno.h>
 #include <sys/socket.h>
@@ -9,6 +9,7 @@
 #include <netinet/in.h>
 
 #include "proxy_defs.h"
+#include "client_handler.h"
 
 // returns file descriptor of a created socket
 // if fails -- returns -1
@@ -50,7 +51,7 @@ static int create_listen_socket(int backlog_size) {
 failed:
 	errno_save = errno;
 	if (close(fd) != 0) {
-		log_warn("Could not close socket (%d): %s",fd, strerror(errno));
+		log_warn("Could not close socket (fd=%d): %s",fd, strerror(errno));
 		errno = errno_save;
 	}
 failed_before_socket_creation:
