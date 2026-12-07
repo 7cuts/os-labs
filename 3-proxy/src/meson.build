@@ -10,7 +10,9 @@ sources = ['parser/picohttpparser.c',
             'client_handler.c',
             'request_response.c',
             'send.c',
-            'target.c']
+            'target.c',
+            'hash_table/ht.c',
+            'hash_table/ht_iter.c']
 
 
 dep_thread = dependency('threads')

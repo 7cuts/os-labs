@@ -16,7 +16,8 @@
 #include "request_response.h"
 #include "target.h"
 #include "send.h"
-#include "../proxy_defs.h"
+#include "proxy_defs.h"
+#include "log.h"
 
 
 _Thread_local char peer[INET6_ADDRSTRLEN + 8 /*port len*/];
