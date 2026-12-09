@@ -8,13 +8,14 @@
 #include <unistd.h>
 #include <netinet/in.h>
 
-#include "proxy_defs.h"
 #include "client_handler.h"
+#include "log.h"
 
 // returns file descriptor of a created socket
 // if fails -- returns -1
 static int create_listen_socket(int backlog_size) {
 	assert(backlog_size > 0);
+	uint16_t port = 8080;
 
 	int fd;
 	int errno_save;
@@ -34,7 +35,7 @@ static int create_listen_socket(int backlog_size) {
 	memset(&proxy_addr, 0, sizeof(proxy_addr));
 	proxy_addr.sin_family = AF_INET;
 	proxy_addr.sin_addr.s_addr = INADDR_ANY;
-	proxy_addr.sin_port = htons(8080);
+	proxy_addr.sin_port = htons(port);
 
 
 	if (bind(fd, (struct sockaddr *)&proxy_addr, sizeof(proxy_addr)) == -1) {
@@ -45,6 +46,8 @@ static int create_listen_socket(int backlog_size) {
 	if (listen(fd, backlog_size) == -1) {
 		goto failed;
 	}
+
+	log_info("Listening on port %d", port);
 
 	goto out;
 
@@ -108,8 +111,6 @@ void *listen_thread_start(void *arg) {
 		log_fatal("Got backlog_size is more then maximum allowed: %zu", backlog_size);
 	} 
 
-
-	log_info("Starting listening loop");
 	listen_loop((int)backlog_size);
 
 	return nullptr;

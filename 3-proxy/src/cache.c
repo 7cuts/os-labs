@@ -20,7 +20,7 @@ pthread_rwlock_t hashmap_lock = PTHREAD_RWLOCK_INITIALIZER;
 Cache_Entry *hashmap = nullptr;
 
 static void entry_destroy(Cache_Entry *e) {
-    for (Cache_Block *b = e->block, *next; b; b = next) {
+    for (Cache_Block *b = e->blk_head, *next; b; b = next) {
         next = b->next;
         free(b);
     }
@@ -35,8 +35,8 @@ static Cache_Entry *entry_create(const Http_Request_Target *target) {
     if (!e)
         return nullptr;
 
-    e->block = calloc(1, sizeof(*e->block));
-    if (!e->block) {
+    e->blk_head = calloc(1, sizeof(*e->blk_head));
+    if (!e->blk_head) {
         free(e);
         return nullptr;
     }
@@ -53,8 +53,6 @@ static Cache_Entry *entry_create(const Http_Request_Target *target) {
 // returns file descriptor of a new connection 
 // if fails return -1 
 static int connect_to_server(const Http_Request_Target *target) {
-    char peer[INET6_ADDRSTRLEN + 8 /* port*/];
-    snprintf(peer, sizeof(peer), ADDR_FMT, ADDR_ARG(target->host, target->port));
 
     struct addrinfo hint = {
         .ai_family = AF_UNSPEC, // IPv4 or IPv6
@@ -64,7 +62,7 @@ static int connect_to_server(const Http_Request_Target *target) {
     struct addrinfo *res;
     int err = getaddrinfo(target->host, target->port, &hint, &res);
     if (err) {
-        plog_error(peer, "Failed to getaddrinfo(): %s", gai_strerror(err));
+        log_error("Failed to getaddrinfo(): %s", gai_strerror(err));
         return -1;
     }
 
@@ -81,8 +79,7 @@ static int connect_to_server(const Http_Request_Target *target) {
             break;
         } 
 
-        plog_general(peer,
-                    errno == ENETUNREACH  ? LEVEL_INFO : 
+        log_general(errno == ENETUNREACH  ? LEVEL_INFO : 
                     errno == ETIMEDOUT    ? LEVEL_INFO :
                     errno == ECONNREFUSED ? LEVEL_INFO : LEVEL_ERROR,
                     "Failed to connect to " ADDR_FMT " due to: %s",
@@ -91,7 +88,7 @@ static int connect_to_server(const Http_Request_Target *target) {
 
 
         if (close(fd) == -1) {
-            plog_warn(peer, "Could not close socket for server connection: %s", strerror(errno));
+            log_warn("Could not close socket for server connection: %s", strerror(errno));
         }
         fd = -1;
     }
@@ -212,13 +209,13 @@ static void download(Cache_Entry *e) {
     static_assert(sizeof(resp.buf) <= CACHE_BLOCK_SIZE);
     resp.buf[7] = '0'; // HTTP/1.x -> HTTP/1.0
 
-    Cache_Block *cur = e->block;
-    size_t blk_offset = resp.buf_len;                      
-    memcpy(cur->data, resp.buf, blk_offset);
-    entry_publish(e, blk_offset, CACHE_ENTRY_IN_PROGRESS);
+    Cache_Block *cur = e->blk_head;
+    size_t used = resp.buf_len;                      
+    memcpy(cur->data, resp.buf, used);
+    entry_publish(e, used, CACHE_ENTRY_IN_PROGRESS);
 
     for (;;) {
-        if (blk_offset == CACHE_BLOCK_SIZE) {
+        if (used == CACHE_BLOCK_SIZE) {
             Cache_Block *next = calloc(1, sizeof(*next));
             if (!next) {
                 log_error("Failed to allocate cache block");
@@ -226,10 +223,10 @@ static void download(Cache_Entry *e) {
             }
             cur->next = next;
             cur = next;
-            blk_offset = 0;
+            used = 0;
         }
 
-        ssize_t n = read(fd, cur->data + blk_offset, CACHE_BLOCK_SIZE - blk_offset);
+        ssize_t n = read(fd, cur->data + used, CACHE_BLOCK_SIZE - used);
         if (n == -1 && errno == EINTR)
             continue;
         if (n == -1) {
@@ -239,7 +236,7 @@ static void download(Cache_Entry *e) {
         if (n == 0)
             break;
 
-        blk_offset += n;
+        used += n;
         received += n;
         entry_publish(e, n, CACHE_ENTRY_IN_PROGRESS);
     }
@@ -267,7 +264,7 @@ static void *fetch_thread_start(void *arg) {
     return NULL;
 }
 
-Cache_Entry *fetch(const Http_Request_Target *target) {
+Cache_Entry *entry_fetch(const Http_Request_Target *target) {
     Cache_Entry *entry; 
 
     pthread_rwlock_wrlock(&hashmap_lock);
@@ -279,12 +276,10 @@ Cache_Entry *fetch(const Http_Request_Target *target) {
         goto out;
     }
 
-
     entry = entry_create(target);
     if (!entry) {
         goto out;
     }
-
 
     pthread_t thread;
     int err = pthread_create(&thread, NULL, fetch_thread_start, entry);
@@ -299,6 +294,8 @@ Cache_Entry *fetch(const Http_Request_Target *target) {
 
 
     HASH_ADD(hh, hashmap, target, sizeof(entry->target), entry);
+    entry->in_map = true;
+
 
 out:
     pthread_rwlock_unlock(&hashmap_lock);

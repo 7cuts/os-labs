@@ -1,5 +1,5 @@
 #ifndef PEER_H
-#define PEERH_H
+#define PEER_H
 
 #include <stddef.h>
 

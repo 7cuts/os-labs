@@ -26,9 +26,8 @@ typedef struct Cache_Block {
 } Cache_Block;
 
 typedef struct {
-    Http_Request_Target target; // the key
 
-    Cache_Block *block;  // linked list of blocks
+    Cache_Block *blk_head;  // linked list of blocks
 
     // protect everything except already 
     // downloaded data in blocks less then `size`
@@ -41,6 +40,8 @@ typedef struct {
     Cache_Entry_State state;
     pthread_cond_t data_available; // conditions for readers to sleep
 
+// ------------ for internal usage ---------------
+    Http_Request_Target target; // the key
     uint refcnt;
     bool in_map;
 
@@ -48,8 +49,7 @@ typedef struct {
     UT_hash_handle hh;
 } Cache_Entry;
 
-Cache_Entry *fetch(const Http_Request_Target *target);
-
+Cache_Entry *entry_fetch(const Http_Request_Target *target);
 void entry_release(Cache_Entry *e);
 
 #endif

@@ -5,6 +5,7 @@
 #include "proxy_defs.h"
 
 #include "log.h"
+#include "listen.h"
 
 int main(int argc, char **argv) {
 

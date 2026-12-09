@@ -7,8 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "proxy_defs.h"
-
+#include "log.h"
 
 FILE *logfile;
 pthread_mutex_t mutex;
