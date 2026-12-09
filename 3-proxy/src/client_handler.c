@@ -129,6 +129,11 @@ void *client_thread_start(void *arg) {
     }
 
     Http_Request_Target target;
+    // since we youse target as key in the hash table we
+    // should zero all padding bytes in this structure to 
+    // make bytes in `target` structure simillar on every 
+    // connection with the same target
+    memset(&target, 0, sizeof(target)); 
     if (!parse_target(req.path, req.path_len, &target)) {
         plog_warn(peer, "Failed to parse target in http request: %.*s", 
             (int)req.path_len, req.path);
