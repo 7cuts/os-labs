@@ -1,6 +1,8 @@
 #ifndef LOG_H
 #define LOG_H
 
+#include <stdlib.h>
+
 typedef enum LogLevel {
     LEVEL_DEBUG,
     LEVEL_INFO,

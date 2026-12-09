@@ -7,7 +7,7 @@
 #include "parser/picohttpparser.h"
 
 typedef enum Status {
-    STATUS_OK,
+    STATUS_SUCCESS,
     STATUS_PARSE_ERR,
     STATUS_IO_ERR,
     STATUS_EOF,
@@ -34,18 +34,19 @@ typedef struct Http_Request {
 } Http_Request;
 
 typedef struct Http_Response {
-    int         nparsed; // status, headers, 2 empty strings
+    // status, headers, 2 empty strings. buf + nparsed is the start of a body
+    int         nparsed; 
     int         minor_version;
     int         status_code;
 
-    char        buf[CLIENT_RESPONSE_BUF_SIZE];
+    char        buf[CACHE_BLOCK_SIZE];
     size_t      buf_len;
     size_t      prev_buf_len;
 
     const char  *msg; // points into buf
     size_t      msg_len;
 
-    struct phr_header headers[CLIENT_RESPONSE_MAX_HEADERS];
+    struct phr_header headers[CLIENT_RESPONSE_MAX_HEADERS]; // data also points to buf
     size_t      num_headers;
 
 } Http_Response;

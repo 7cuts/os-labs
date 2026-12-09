@@ -4,6 +4,8 @@
 #include <string.h>
 #include "proxy_defs.h"
 
+#include "log.h"
+
 int main(int argc, char **argv) {
 
     if (errno = 0, log_init(nullptr /* to stderr*/) == false) {

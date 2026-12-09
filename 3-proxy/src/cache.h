@@ -10,41 +10,46 @@
 #include "uthash.h"
 
 typedef enum {
-    CACHE_BLOCK_FINISHED,
-    CACHE_BLOCK_IN_PROGRESS,
+    CACHE_ENTRY_IN_PROGRESS,
+    CACHE_ENTRY_FINISHED,
 
-    // I use it only if fetching thread got a network error
-    CACHE_BLOCK_FAILED, 
+    // if network error happend or not enough memory
+    CACHE_ENTRY_FAILED, 
 
-    CACHE_BLOCK_NOT_200,
-    CACHE_BLOCK_BAD_REQUEST,
-    CACHE_BLOCK_BAD_GATEWAY
+    CACHE_ENTRY_NOT_200,
 
-} Cache_Block_State;
+} Cache_Entry_State;
 
 typedef struct Cache_Block {
-    char data[CACHE_BLOCK_SIZE];
-    size_t size;
     struct Cache_Block *next;
-
-    Cache_Block_State state;
-
-    pthread_mutex_t mutex;
-    pthread_cond_t data_available;
+    char data[CACHE_BLOCK_SIZE];
 } Cache_Block;
 
 typedef struct {
-    Http_Request_Target target;
+    Http_Request_Target target; // the key
 
-    Cache_Block *block; 
+    Cache_Block *block;  // linked list of blocks
 
-    atomic_uint refcnt;
+    // protect everything except already 
+    // downloaded data in blocks less then `size`
+    pthread_mutex_t mutex;
+
+    // size % CACHE_BLOCK_SIZE - offset inside the block
+    // size / CACHE_BLOCK_SIZE - number of the block
+    size_t size;  
+
+    Cache_Entry_State state;
+    pthread_cond_t data_available; // conditions for readers to sleep
+
+    uint refcnt;
+    bool in_map;
 
     // Make this struct hashable
     UT_hash_handle hh;
 } Cache_Entry;
 
-Cache_Block *fetch(Http_Request_Target *request_target);
+Cache_Entry *fetch(const Http_Request_Target *target);
 
+void entry_release(Cache_Entry *e);
 
 #endif

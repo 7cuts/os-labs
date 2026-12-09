@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 #include "request_response.h"
+#include "log.h"
 
 #define PICOHTTP_ERR -1
 #define PICOHTTP_CONT -2
@@ -34,7 +35,7 @@ Status recv_response(int sock_fd, Http_Response *resp) {
             resp->headers, &resp->num_headers, resp->prev_buf_len);
         
         if (resp->nparsed > 0)  
-            return STATUS_OK;
+            return STATUS_SUCCESS;
         
 
         if (resp->nparsed == PICOHTTP_ERR)  
@@ -81,7 +82,7 @@ Status recv_request(int sock_fd, Http_Request *req) {
 
         if (req->nparsed > 0) {
             // successfully parsed the request
-            return STATUS_OK;
+            return STATUS_SUCCESS;
         } else if (req->nparsed == PICOHTTP_ERR) {
             return STATUS_PARSE_ERR;
         } 
