@@ -6,12 +6,16 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "log.h"
 
 FILE *logfile;
 pthread_mutex_t mutex;
 
+static bool use_color(FILE *out) {
+    return isatty(fileno(out));
+}
 
 static void log_v(LogLevel level, const char *format, va_list args) {
     if (!logfile) {
@@ -25,13 +29,24 @@ static void log_v(LogLevel level, const char *format, va_list args) {
 
     // префикс уровня (по желанию)
     const char *name = nullptr;
-    switch (level) {
-        case LEVEL_DEBUG: name = "DEBUG"; break;
-        case LEVEL_WARN: name = "WARN"; break;
-        case LEVEL_INFO: name = "INFO"; break;
-        case LEVEL_ERROR: name = "ERROR"; break;
-        case LEVEL_FATAL: name = "FATAL"; break; 
+    if (use_color(logfile)) {
+        switch (level) {
+            case LEVEL_DEBUG: name = "DEBUG"; break;
+            case LEVEL_INFO:  name = "INFO"; break;
+            case LEVEL_WARN:  name = "\x1b[33mWARN\x1b[0m"; break;                  // yellow 
+            case LEVEL_ERROR: name = "\x1b[31mERROR\x1b[0m"; break;                 // read
+            case LEVEL_FATAL: name = "\x1b[1;4;97;41mFATAL\x1b[0m"; break;          // you'll notice if it happen
+        }
+    } else {
+        switch (level) {
+            case LEVEL_DEBUG: name = "DEBUG"; break;
+            case LEVEL_WARN: name = "WARN"; break;
+            case LEVEL_INFO: name = "INFO"; break;
+            case LEVEL_ERROR: name = "ERROR"; break;
+            case LEVEL_FATAL: name = "FATAL"; break; 
     } 
+
+    }
     assert(name != nullptr);
 
     fprintf(logfile, "[%s] ", name);

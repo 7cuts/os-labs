@@ -62,7 +62,7 @@ static int connect_to_server(const Http_Request_Target *target) {
     struct addrinfo *res;
     int err = getaddrinfo(target->host, target->port, &hint, &res);
     if (err) {
-        log_error("Failed to getaddrinfo(): %s", gai_strerror(err));
+        log_warn("Failed to getaddrinfo(): %s", gai_strerror(err));
         return -1;
     }
 
@@ -79,18 +79,18 @@ static int connect_to_server(const Http_Request_Target *target) {
             break;
         } 
 
-        log_general(errno == ENETUNREACH  ? LEVEL_INFO : 
-                    errno == ETIMEDOUT    ? LEVEL_INFO :
-                    errno == ECONNREFUSED ? LEVEL_INFO : LEVEL_ERROR,
-                    "Failed to connect to " ADDR_FMT " due to: %s",
-                    ADDR_ARG(target->host, target->port), strerror(errno));
-
-
-
         if (close(fd) == -1) {
             log_warn("Could not close socket for server connection: %s", strerror(errno));
         }
         fd = -1;
+    }
+
+    if (err)  {
+        log_general(errno == ENETUNREACH  ? LEVEL_WARN : 
+                errno == ETIMEDOUT    ? LEVEL_WARN :
+                errno == ECONNREFUSED ? LEVEL_WARN : LEVEL_ERROR,
+                "Failed to connect to " ADDR_FMT " due to: %s",
+                ADDR_ARG(target->host, target->port), strerror(errno));
     }
 
     freeaddrinfo(res);
@@ -272,6 +272,7 @@ Cache_Entry *entry_fetch(const Http_Request_Target *target) {
     HASH_FIND(hh, hashmap, target, sizeof(*target), entry);
 
     if (entry) {
+        log_debug("Find available cache entry for " ADDR_FMT "%s", ADDR_ARG(target->host, target->port), target->path);
         entry->refcnt++;
         goto out;
     }
