@@ -244,6 +244,7 @@ size_t cache_evict_lru(size_t want) {
     Cache_Entry *victims = nullptr;
     while (got < want && e != nullptr) {
         Cache_Entry *prev = e->lru_prev;
+        MUTEX_CHECKED_LOCK(&e->mutex);
 
         if (e->state == CACHE_ENTRY_FINISHED && e->refcnt == 0) {
             // if `e` int the end of lru list - it is last recenrly used
@@ -257,6 +258,8 @@ size_t cache_evict_lru(size_t want) {
             size_t extra_block = e->size % CACHE_BLOCK_SIZE != 0;
             got += (nblocks + extra_block) * sizeof(Cache_Block) + sizeof(*e);
         }
+
+        MUTEX_CHECKED_UNLOCK(&e->mutex);
 
         e = prev;
     }
@@ -317,8 +320,9 @@ static void download(Cache_Entry *e) {
 
     for (;;) {
         if (used == CACHE_BLOCK_SIZE) {
-            Cache_Block *next = gc_alloc(sizeof(*next), true);
+            Cache_Block *next = gc_alloc(sizeof(*next), true /* may block */);
             if (!next) {
+                log_error("Failed to allocate memory for request: " ADDR_FMT "%s", ADDR_ARG(e->target.host, e->target.port), e->target.path);
                 goto fail;
             }
             cur->next = next;
