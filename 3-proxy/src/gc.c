@@ -119,6 +119,7 @@ static void *gc_main(void *arg) {
         size_t want = 0;
         if (oom) {
             want = allocated; // try to free as much as possible
+            oom = false;
         } else if (allocated > low_mark) {
             want = allocated - low_mark;
         }
