@@ -98,7 +98,12 @@ static Cache_Entry *entry_create(const Http_Request_Target *target) {
 
     memset(e->blk_head, 0, sizeof (*e->blk_head));
 
-    pthread_mutex_init(&e->mutex, NULL);
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK_NP);
+    pthread_mutex_init(&e->mutex, &attr);
+    pthread_mutexattr_destroy(&attr);
+
     pthread_cond_init(&e->entry_changed, NULL);
     e->target = *target;
     e->state = CACHE_ENTRY_IN_PROGRESS;
@@ -418,6 +423,7 @@ static void *fetch_thread_start(void *arg) {
         master_thread_done();
         return nullptr;
     }
+    MUTEX_CHECKED_UNLOCK(&cache_lock);
 
     download(entry);
     entry_release(entry);
