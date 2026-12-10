@@ -17,6 +17,8 @@ static pthread_mutex_t fd_lock = PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP;
 static pthread_cond_t fd_freed = PTHREAD_COND_INITIALIZER;
 static long fd_closed;
 
+static uint16_t listen_port;
+static int listen_backlog_size;
 
 void listener_wake() {
     pthread_mutex_lock(&fd_lock);
@@ -27,9 +29,8 @@ void listener_wake() {
 
 // returns file descriptor of a created socket
 // if fails -- returns -1
-static int create_listen_socket(int backlog_size) {
-	assert(backlog_size > 0);
-	uint16_t port = 8080;
+static int create_listen_socket() {
+	assert(listen_backlog_size > 0);
 
 	int fd;
 	int errno_save;
@@ -49,7 +50,7 @@ static int create_listen_socket(int backlog_size) {
 	memset(&proxy_addr, 0, sizeof(proxy_addr));
 	proxy_addr.sin_family = AF_INET;
 	proxy_addr.sin_addr.s_addr = INADDR_ANY;
-	proxy_addr.sin_port = htons(port);
+	proxy_addr.sin_port = htons(listen_port);
 
 
 	if (bind(fd, (struct sockaddr *)&proxy_addr, sizeof(proxy_addr)) == -1) {
@@ -57,12 +58,12 @@ static int create_listen_socket(int backlog_size) {
 	}
 
 
-	if (listen(fd, backlog_size) == -1) {
+	if (listen(fd, listen_backlog_size) == -1) {
 		goto failed;
 	}
 	master_set_listener(fd);
 
-	log_info("Listening on port %d", port);
+	log_info("Listening on port %d", listen_port);
 
 	goto out;
 
@@ -95,8 +96,8 @@ static long fd_count() {
     return ret;
 }
 
-static void listen_loop(int backlog_size) {
-    int listen_fd = create_listen_socket(backlog_size);
+static void listen_loop() {
+    int listen_fd = create_listen_socket();
 	if (listen_fd == -1) {
 		log_fatal("Could not create listening socket: %s", strerror(errno));
 	}
@@ -150,20 +151,18 @@ static void listen_loop(int backlog_size) {
 }
 
 static void *listen_main(void *arg) {
-	intptr_t backlog_size = (intptr_t)arg;
-	if (backlog_size > INT_MAX) {
-		log_fatal("Got backlog_size is more then maximum allowed: %zu", backlog_size);
-	}
-
-	listen_loop((int)backlog_size);
+	listen_loop();
 	master_thread_done();
 
 	return nullptr;
 }
 
-void listen_init(int backlog_size) {
+void listen_init(uint16_t port, int backlog_size) {
+    listen_port = port;
+    listen_backlog_size = backlog_size;
+
     pthread_t thread;
-    int err = pthread_create(&thread, nullptr, listen_main, (void*)(intptr_t)backlog_size);
+    int err = pthread_create(&thread, nullptr, listen_main, NULL);
     if (err) {
         log_fatal("Could not start listen thread: %s", strerror(err));
     }
