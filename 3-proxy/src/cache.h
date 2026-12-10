@@ -27,6 +27,8 @@ typedef struct Cache_Block {
 } Cache_Block;
 
 typedef struct Cache_Entry {
+    Http_Request_Target target; // the key
+
     struct Cache_Entry *lru_next;
     struct Cache_Entry *lru_prev; // head->prev should be not null
 
@@ -45,11 +47,10 @@ typedef struct Cache_Entry {
 
     struct Cache_Entry *gc_next;
 
-// ------------ for internal usage ---------------
-    Http_Request_Target target; // the key
     unsigned int refcnt;
     bool in_cache;
 
+    bool oom; // it'll set by HASH_ADD when allocation fails
     // Make this struct hashable
     UT_hash_handle hh;
 } Cache_Entry;

@@ -23,7 +23,8 @@ static pthread_cond_t wake_gc = PTHREAD_COND_INITIALIZER,
 static pthread_t thread;
 
 static bool requested,
-            stopping;
+            stopping,
+            oom;
 
 static void request_gc(void) {
     if (!requested) {
@@ -85,8 +86,11 @@ void *gc_alloc(size_t size, bool may_block) {
 
     void *p = calloc(1, size);
     if (!p) {
+        // our limit is good but malloc own memory is not enough
         MUTEX_CHECKED_LOCK(&lock);
         unreserve(size);
+        oom = true;
+        request_gc();
         MUTEX_CHECKED_UNLOCK(&lock);
     }
     return p;
@@ -111,7 +115,13 @@ static void *gc_main(void *arg) {
             return NULL;
         }
         requested = false;
-        size_t want = allocated > low_mark ? allocated - low_mark : 0;
+
+        size_t want = 0;
+        if (oom) {
+            want = allocated; // try to free as much as possible
+        } else if (allocated > low_mark) {
+            want = allocated - low_mark;
+        }
         MUTEX_CHECKED_UNLOCK(&lock);
 
         size_t freed = cache_evict_lru(want);

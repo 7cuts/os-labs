@@ -26,8 +26,8 @@ static inline bool host_is_ipv6(const char *host) {
 #define ADDR_FMT              HOST_FMT ":%s"
 #define ADDR_ARG(host, port)  HOST_ARG(host), (port)
 
-#define MUTEX_CHECKED_LOCK(mutex) do { int ___err = pthread_mutex_lock(mutex); if (___err) log_fatal("%s: pthread_mutex_lock() failed: %s", __func__, strerror(___err)); } while (0)
-#define MUTEX_CHECKED_UNLOCK(mutex) do { int ___err = pthread_mutex_unlock(mutex); if (___err) log_fatal("%s: pthread_mutex_unlock() failed: %s", __func__, strerror(___err)); } while (0)
+#define MUTEX_CHECKED_LOCK(mutex) do { int ___err = pthread_mutex_lock(mutex); if (___err) log_error("%s: pthread_mutex_lock() failed: %s", __func__, strerror(___err)); } while (0)
+#define MUTEX_CHECKED_UNLOCK(mutex) do { int ___err = pthread_mutex_unlock(mutex); if (___err) log_error("%s: pthread_mutex_unlock() failed: %s", __func__, strerror(___err)); } while (0)
 
 
 

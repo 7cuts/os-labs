@@ -1,4 +1,3 @@
-#include "master.h"
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
@@ -19,7 +18,11 @@
 #include "log.h"
 #include "send.h"
 #include "request_response.h"
+#include "master.h"
 
+// see https://troydhanson.github.io/uthash/userguide.html -> "Out of memory" section
+#define HASH_NONFATAL_OOM 1
+#define uthash_nonfatal_oom(elt) ((elt)->oom = true)
 #include "uthash.h"
 
 pthread_mutex_t cache_lock = PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP;
@@ -236,6 +239,9 @@ static int send_request(int fd, const Http_Request_Target *target) {
 }
 
 size_t cache_evict_lru(size_t want) {
+    if (want == 0) {
+        return 0;
+    }
     size_t got = 0;
 
     // lock cache for this operation
@@ -402,6 +408,17 @@ void *cache_monitor_thread(void *arg) {
 
 static void *fetch_thread_start(void *arg) {
     Cache_Entry *entry = arg;
+
+    Cache_Entry *out;
+    HASH_FIND(hh, hashmap, &entry->target, sizeof(entry->target), out);
+
+    if (!out) {
+        // see comments after HASH_ADD below for more info
+        entry_destroy(entry);
+        master_thread_done();
+        return nullptr;
+    }
+
     download(entry);
     entry_release(entry);
     master_thread_done();
@@ -427,11 +444,13 @@ Cache_Entry *entry_fetch(const Http_Request_Target *target) {
         goto out;
 
 
+
     pthread_t thread;
     int err = pthread_create(&thread, NULL, fetch_thread_start, entry);
     if (err) {
         log_error("Could not create new thread: %s", strerror(err));
         entry_destroy(entry); // nobody have seen the entry yet
+        entry = nullptr;
         goto out;
     }
     master_thread_add();
@@ -439,6 +458,19 @@ Cache_Entry *entry_fetch(const Http_Request_Target *target) {
 
 
     HASH_ADD(hh, hashmap, target, sizeof(entry->target), entry);
+    if (entry->oom) {
+        // that means entry was not added to hash table
+        // see #include <uthash.h> for explanation
+        //
+        // the fetch thread should check the hash table
+        // if entry appeared in it via HASH_FIND. if it doesn't
+        // that means we failed here. (there is no chanse that he'll
+        // miss the entry becuase we're holding the cache_lock right now)
+        //
+        // the fetch thread should destroy entry (in arg) and quit
+        entry = nullptr;
+        goto out;
+    }
     lru_prepend(entry);
     entry->in_cache = true;
 
