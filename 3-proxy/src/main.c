@@ -66,6 +66,12 @@ static bool parse_size(const char *str, size_t *out) {
 }
 
 int main(int argc, char **argv) {
+
+    if (errno = 0, log_init(nullptr /* to stderr*/) == false) {
+        log_error("failed to init logger. errno = %s\n", strerror(errno));
+        return 1;
+    }
+
     size_t cache_size = DEFAULT_CACHE_SIZE;
 
     static const struct option long_options[] = {
@@ -79,7 +85,7 @@ int main(int argc, char **argv) {
         switch (opt) {
             case 'c':
                 if (!parse_size(optarg, &cache_size)) {
-                    fprintf(stderr, "ERROR: invalid cache size: '%s'\n", optarg);
+                    log_error("invalid cache size: '%s'\n", optarg);
                     return 1;
                 }
                 break;
@@ -93,21 +99,17 @@ int main(int argc, char **argv) {
     }
 
     if (optind < argc) {
-        fprintf(stderr, "ERROR: unexpected argument: '%s'\n", argv[optind]);
+        log_error("unexpected argument: '%s'\n", argv[optind]);
         print_usage(stderr, argv[0]);
         return 1;
     }
 
     if (cache_size < MIN_CACHE_SIZE) {
-        fprintf(stderr, "ERROR: cache size must be at least %d blocks (%zu bytes)\n",
+        log_error("cache size must be at least %d blocks (%zu bytes)\n",
                 MIN_CACHE_BLOCKS, MIN_CACHE_SIZE);
         return 1;
     }
 
-    if (errno = 0, log_init(nullptr /* to stderr*/) == false) {
-        fprintf(stderr, "ERROR: failed to init logger. errno = %s\n", strerror(errno));
-        return 1;
-    }
 
 
     master_init(); // master thread should be the first inited thread
