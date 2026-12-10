@@ -9,12 +9,13 @@
 #include "target.h"
 #include "uthash.h"
 
+
 typedef enum {
     CACHE_ENTRY_IN_PROGRESS,
     CACHE_ENTRY_FINISHED,
 
     // if network error happend or not enough memory
-    CACHE_ENTRY_FAILED, 
+    CACHE_ENTRY_FAILED,
 
     CACHE_ENTRY_NOT_200,
 
@@ -25,25 +26,29 @@ typedef struct Cache_Block {
     char data[CACHE_BLOCK_SIZE];
 } Cache_Block;
 
-typedef struct {
+typedef struct Cache_Entry {
+    struct Cache_Entry *lru_next;
+    struct Cache_Entry *lru_prev; // head->prev should be not null
 
     Cache_Block *blk_head;  // linked list of blocks
 
-    // protect everything except already 
+    // protect everything except already
     // downloaded data in blocks less then `size`
     pthread_mutex_t mutex;
 
     // size % CACHE_BLOCK_SIZE - offset inside the block
     // size / CACHE_BLOCK_SIZE - number of the block
-    size_t size;  
+    size_t size;
 
     Cache_Entry_State state;
-    pthread_cond_t data_available; // conditions for readers to sleep
+    pthread_cond_t entry_changed; // conditions for readers to sleep
+
+    struct Cache_Entry *gc_next;
 
 // ------------ for internal usage ---------------
     Http_Request_Target target; // the key
-    uint refcnt;
-    bool in_map;
+    unsigned int refcnt;
+    bool in_cache;
 
     // Make this struct hashable
     UT_hash_handle hh;

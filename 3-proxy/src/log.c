@@ -33,7 +33,7 @@ static void log_v(LogLevel level, const char *format, va_list args) {
         switch (level) {
             case LEVEL_DEBUG: name = "DEBUG"; break;
             case LEVEL_INFO:  name = "INFO"; break;
-            case LEVEL_WARN:  name = "\x1b[33mWARN\x1b[0m"; break;                  // yellow 
+            case LEVEL_WARN:  name = "\x1b[33mWARN\x1b[0m"; break;                  // yellow
             case LEVEL_ERROR: name = "\x1b[31mERROR\x1b[0m"; break;                 // read
             case LEVEL_FATAL: name = "\x1b[1;4;97;41mFATAL\x1b[0m"; break;          // you'll notice if it happen
         }
@@ -43,8 +43,8 @@ static void log_v(LogLevel level, const char *format, va_list args) {
             case LEVEL_WARN: name = "WARN"; break;
             case LEVEL_INFO: name = "INFO"; break;
             case LEVEL_ERROR: name = "ERROR"; break;
-            case LEVEL_FATAL: name = "FATAL"; break; 
-    } 
+            case LEVEL_FATAL: name = "FATAL"; break;
+    }
 
     }
     assert(name != nullptr);
@@ -53,7 +53,7 @@ static void log_v(LogLevel level, const char *format, va_list args) {
 
     vfprintf(logfile, format, args);
     fputc('\n', logfile);
-    fflush(logfile); 
+    fflush(logfile);
 
     if (err == 0) {
         pthread_mutex_unlock(&mutex);

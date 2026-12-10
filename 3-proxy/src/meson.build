@@ -1,18 +1,22 @@
 project(
-  'lab-proxy', 
-  'c', 
+  'lab-proxy',
+  'c',
   default_options: ['c_std=c23',])
 
-sources = ['parser/picohttpparser.c', 
+
+  add_project_arguments('-fno-omit-frame-pointer', language: 'c')
+
+sources = ['parser/picohttpparser.c',
             'client_handler.c',
             'cache.c',
-            'main.c', 
-            'log.c', 
-            'listen.c', 
+            'main.c',
+            'log.c',
+            'listen.c',
             'peer.c',
             'request_response.c',
             'send.c',
             'target.c',
+            'gc.c'
           ]
 
 

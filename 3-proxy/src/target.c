@@ -1,17 +1,19 @@
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
 #include <stdlib.h>
 
-#include "log.h"
 
 #include "target.h"
 
 // simple url parser. may be it can produce more good errors
 // but i do not have time to do it right now...
 bool parse_target(const char *url, size_t len, Http_Request_Target *t) {
-   const char scheme[] = "http://";
+    static_assert(sizeof(t->path) > 30);
+
+    const char scheme[] = "http://";
     const size_t scheme_len = sizeof(scheme) - 1;
 
     if (len <= scheme_len 
@@ -22,15 +24,12 @@ bool parse_target(const char *url, size_t len, Http_Request_Target *t) {
     const char *p = url + scheme_len;
     const char *end = url + len;
 
-    // author;
     const char *slash = memchr(p, '/', end - p);
     const char *auth_end = slash ? slash : end;
 
     // user:pass@
-    const char *at = memchr(p, '@', auth_end - p); 
-    if (at) {
-        p = at + 1;
-    }    
+    if (memchr(p, '@', auth_end - p))
+        return false;
 
     const char *host_start = p, *host_end, *port_start = nullptr; 
     if (p < auth_end && *p == '[') {    // for IPv6: [::1]:PORT
@@ -87,9 +86,6 @@ bool parse_target(const char *url, size_t len, Http_Request_Target *t) {
         memcpy(t->path, slash, path_len);
         t->path[path_len] = '\0';
     } else {
-        if (sizeof(t->path) < 30) {
-            log_fatal("buf for path is too small");
-        }
         t->path[0] = '/';
         t->path[1] = '\0';
     }

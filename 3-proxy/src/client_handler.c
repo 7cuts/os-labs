@@ -1,5 +1,3 @@
-#include "cache.h"
-#include <pthread.h>
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <assert.h>
@@ -12,6 +10,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <pthread.h>
 #include <netdb.h>
 #include <unistd.h>
 
@@ -21,6 +20,7 @@
 #include "proxy_defs.h"
 #include "log.h"
 #include "peer.h"
+#include "cache.h"
 
 
 _Thread_local char peer[INET6_ADDRSTRLEN + 8 /*port len*/];
@@ -34,108 +34,90 @@ static size_t min(size_t a, size_t b) {
     return a < b ? a : b;
 }
 
-#define blk_offset(sent) ((sent) % CACHE_BLOCK_SIZE) 
-
-#define MUTEX_CHECKED_LOCK(mutex) do { int ___err = pthread_mutex_lock(mutex); if (___err) log_fatal("%s: pthread_mutex_lock() failed: %s", __func__, strerror(___err)); } while (0)
-#define MUTEX_CHECKED_UNLOCK(mutex) do { int ___err = pthread_mutex_unlock(mutex); if (___err) log_fatal("%s: pthread_mutex_unlock() failed: %s", __func__, strerror(___err)); } while (0)
+static void abort_client(int client_fd, size_t sent) {
+    if (sent == 0) {
+        send_error(client_fd, 502, "Bad Gateway");
+        return;
+    }
+    shutdown(client_fd, SHUT_RDWR);
+}
 
 static bool stream_to_client(int sock_fd, Cache_Entry *e) {
     size_t sent = 0;
     Cache_Block *blk = e->blk_head;
-    bool end_of_block = false;
-    int err;
+
     for (;;) {
         MUTEX_CHECKED_LOCK(&e->mutex);
-
-        while (e->size == sent) {
-
-            if (e->state == CACHE_ENTRY_FAILED) {
-                MUTEX_CHECKED_UNLOCK(&e->mutex);
-                return false;
-            }
-
-            if (e->state == CACHE_ENTRY_FINISHED) {
-                // we streamed the whole file
-                MUTEX_CHECKED_UNLOCK(&e->mutex);
-                return true;
-            }
-
-            assert(e->size >= sent);
-            pthread_cond_wait(&e->data_available, &e->mutex);
+        while (e->size == sent && e->state == CACHE_ENTRY_IN_PROGRESS) {
+            pthread_cond_wait(&e->entry_changed, &e->mutex);
         }
-        size_t avail = e->size; // remember the size
+
+        Cache_Entry_State state = e->state;
+        size_t avail = e->size;
         MUTEX_CHECKED_UNLOCK(&e->mutex);
 
-
-        assert(avail > sent); // if it is false... how do we get out of loop above???? 
-        while (avail > sent) {
-            if (end_of_block) {
-                // if we still have data available and our block
-                // is finished, that means new block with some data 
-                // should already exists. and blk->next is a read-only pointer
-                // because this block is finished by the fetcher thread.
-                assert(blk->next);
-                blk = blk->next;
-                end_of_block = false;
-            }
-            size_t to_send = min(CACHE_BLOCK_SIZE - blk_offset(sent), avail - sent);
-            err = send_all(sock_fd, blk->data + blk_offset(sent), to_send);
-            if (err == -1) {
-                return false;
-            } 
-            sent += to_send;
-
-            assert(blk_offset(sent) < CACHE_BLOCK_SIZE);
-            if (blk_offset(sent) == 0) {
-                end_of_block = true;
-            }
+        if (state == CACHE_ENTRY_FAILED) {
+            abort_client(sock_fd, sent);
+            return false;
         }
-    } 
+        if (avail == sent) {
+            assert(state == CACHE_ENTRY_FINISHED);
+            return true;
+        }
 
-    assert(false && "Unreachable");
+        size_t off = sent % CACHE_BLOCK_SIZE;
+        if (off == 0 && sent > 0) {
+            blk = blk->next; // avail > send ==> blk-next != nullptr
+        }
+
+        size_t to_send = min(CACHE_BLOCK_SIZE - off, avail - sent);
+        if (send_all(sock_fd, blk->data + off, to_send) == -1)
+            return false;
+        sent += to_send;
+    }
 }
 
 
-// TODO: reuse 1 buffer for requset, send and response. not 3 separate buffers 
+// TODO: reuse 1 buffer for requset, send and response. not 3 separate buffers
 void *client_thread_start(void *arg) {
-    int sock_fd = (int)(intptr_t)arg;
-    assert(sock_fd > 0);
+    int client_fd = (int)(intptr_t)arg;
+    assert(client_fd > 0);
 
-    peer2str(sock_fd, peer, sizeof(peer));
+    peer2str(client_fd, peer, sizeof(peer));
     plog_info(peer, "Connected");
 
     Http_Request req = {0};
-    Status status = recv_request(sock_fd, &req);
+    Status status = recv_request(client_fd, &req);
 
     switch(status) {
     case STATUS_SUCCESS: break;
-    case STATUS_PARSE_ERR: 
+    case STATUS_PARSE_ERR:
         plog_warn(peer, "Failed to parse request(probably syntax error)");
         goto out;
-    case STATUS_IO_ERR: 
+    case STATUS_IO_ERR:
         plog_error(peer, "IO error while parsing request: %s", strerror(errno));
         goto out;
-    case STATUS_EOF: 
+    case STATUS_EOF:
         goto out;
-    case STATUS_TOO_LONG_ERR: 
+    case STATUS_TOO_LONG_ERR:
         plog_warn(peer, "Request is too long");
         goto out;
     }
 
     if (!is_get_method(req.method, req.method_len)) {
         plog_warn(peer, "Not a GET method. Sending 501: Not implemented.");
-        send_error(sock_fd, 501, "Not implemented");
+        send_error(client_fd, 501, "Not implemented");
         goto out;
     }
 
     Http_Request_Target target;
     // since we youse target as key in the hash table we
-    // should zero all padding bytes in this structure to 
-    // make bytes in `target` structure simillar on every 
+    // should zero all padding bytes in this structure to
+    // make bytes in `target` structure simillar on every
     // connection with the same target
-    memset(&target, 0, sizeof(target)); 
+    memset(&target, 0, sizeof(target));
     if (!parse_target(req.path, req.path_len, &target)) {
-        plog_warn(peer, "Failed to parse target in http request: %.*s", 
+        plog_warn(peer, "Failed to parse target in http request: %.*s",
             (int)req.path_len, req.path);
         goto out;
     }
@@ -143,17 +125,16 @@ void *client_thread_start(void *arg) {
     // TODO: wait on a cache block
     Cache_Entry *entry = entry_fetch(&target);
     if (!entry) {
-        send_error(sock_fd, 500, "TODO: what error should i send?");
+        send_error(client_fd, 500, "TODO: what error should i send?");
         goto out;
     }
 
-    stream_to_client(sock_fd, entry);
+    stream_to_client(client_fd, entry);
     entry_release(entry);
 
-
 out:
-    if (close(sock_fd) == -1) {
-        plog_warn(peer, "Failed to close socket (%d) for client: %s", sock_fd, strerror(errno));
+    if (close(client_fd) == -1) {
+        plog_warn(peer, "Failed to close socket (%d) for client: %s", client_fd, strerror(errno));
     }
     plog_info(peer, "Conneciton closed");
 
