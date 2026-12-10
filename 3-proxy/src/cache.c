@@ -414,12 +414,14 @@ void *cache_monitor_thread(void *arg) {
 static void *fetch_thread_start(void *arg) {
     Cache_Entry *entry = arg;
 
+    MUTEX_CHECKED_LOCK(&cache_lock);
     Cache_Entry *out;
     HASH_FIND(hh, hashmap, &entry->target, sizeof(entry->target), out);
 
     if (!out) {
         // see comments after HASH_ADD below for more info
         entry_destroy(entry);
+        MUTEX_CHECKED_UNLOCK(&cache_lock);
         master_thread_done();
         return nullptr;
     }
