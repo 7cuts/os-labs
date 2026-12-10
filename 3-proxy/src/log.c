@@ -27,7 +27,6 @@ static void log_v(LogLevel level, const char *format, va_list args) {
         fprintf(logfile, "ERROR: Cannot lock mutex for logging file: %s\n", strerror(err));
     }
 
-    // префикс уровня (по желанию)
     const char *name = nullptr;
     if (use_color(logfile)) {
         switch (level) {
