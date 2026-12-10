@@ -1,3 +1,4 @@
+#include "master.h"
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
@@ -272,11 +273,14 @@ size_t cache_evict_lru(size_t want) {
 }
 
 static void download(Cache_Entry *e) {
+    Conn conn;
     int fd = connect_to_server(&e->target);
     if (fd == -1) {
         entry_fail(e);
         return;
     }
+
+    master_conn_add(&conn, fd);
 
     if (send_request(fd, &e->target) == -1)
         goto fail;
@@ -336,6 +340,10 @@ static void download(Cache_Entry *e) {
         entry_publish(e, n, CACHE_ENTRY_IN_PROGRESS);
     }
 
+    if (master_stopping()) {
+        goto fail;
+    }
+
     if (expected >= 0 && received != (size_t)expected) {
         log_warn("Got more then `Content-Length` in response from " ADDR_FMT ": %zu of %zd bytes",
                   ADDR_ARG(e->target.host, e->target.port), received, expected);
@@ -348,10 +356,23 @@ static void download(Cache_Entry *e) {
 fail:
     entry_fail(e);
 out:
+    master_conn_remove(&conn);
     if (close(fd) == -1)
         log_warn("Failed to close server socket: %s", strerror(errno));
 }
 
+void cache_destroy() {
+    Cache_Entry *e, *iter;
+
+    HASH_ITER(hh, hashmap, e, iter) {
+        if (e->refcnt != 0) {
+            log_error("Somebody is holding the cache enrty while it is beeing destroyed...");
+        }
+        HASH_DEL(hashmap, e);
+        lru_remove(e);
+        entry_destroy(e);
+    }
+}
 
 void *cache_monitor_thread(void *arg) {
     for (;;) {
@@ -378,6 +399,7 @@ static void *fetch_thread_start(void *arg) {
     Cache_Entry *entry = arg;
     download(entry);
     entry_release(entry);
+    master_thread_done();
     return nullptr;
 }
 
@@ -402,12 +424,12 @@ Cache_Entry *entry_fetch(const Http_Request_Target *target) {
 
     pthread_t thread;
     int err = pthread_create(&thread, NULL, fetch_thread_start, entry);
-
     if (err) {
         log_error("Could not create new thread: %s", strerror(err));
         entry_destroy(entry); // nobody have seen the entry yet
         goto out;
     }
+    master_thread_add();
     pthread_detach(thread);
 
 

@@ -9,7 +9,7 @@ void gc_free(void *ptr, size_t size);
 
 void gc_shutdown(void);
 
-int gc_init(size_t cache_limit);
+void gc_init(size_t cache_limit);
 
 // Notify GC that now it can collect some garbage if
 // memory is needed

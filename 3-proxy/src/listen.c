@@ -10,6 +10,7 @@
 
 #include "client_handler.h"
 #include "log.h"
+#include "master.h"
 
 // returns file descriptor of a created socket
 // if fails -- returns -1
@@ -25,13 +26,13 @@ static int create_listen_socket(int backlog_size) {
 	if (fd == -1) {
 		goto failed_before_socket_creation;
 	}
-	
-	
+
+
 	if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)) == -1) {
 		goto failed;
-	}	
+	}
 
-	struct sockaddr_in proxy_addr;	
+	struct sockaddr_in proxy_addr;
 	memset(&proxy_addr, 0, sizeof(proxy_addr));
 	proxy_addr.sin_family = AF_INET;
 	proxy_addr.sin_addr.s_addr = INADDR_ANY;
@@ -42,10 +43,11 @@ static int create_listen_socket(int backlog_size) {
 		goto failed;
 	}
 
-	
+
 	if (listen(fd, backlog_size) == -1) {
 		goto failed;
 	}
+	master_set_listener(fd);
 
 	log_info("Listening on port %d", port);
 
@@ -68,8 +70,8 @@ static void listen_loop(int backlog_size) {
     int listen_fd = create_listen_socket(backlog_size);
 	if (listen_fd == -1) {
 		log_fatal("Could not create listening socket: %s", strerror(errno));
-	} 
-    
+	}
+
 	// main listenr loop begins here
 	for (;;) {
 		struct sockaddr_in client_addr;
@@ -77,16 +79,18 @@ static void listen_loop(int backlog_size) {
 		int client_fd = accept(listen_fd, (struct sockaddr *)&client_addr, &socklen);
 
 		if (client_fd == -1) {
-			log_error("Failed to accept new connetction: %s", strerror(errno));
+		    if (master_stopping()) {
+				log_info("Listener thread is stopped");
+				break;
+			}
+			log_error("Failed to accept new connection: %s", strerror(errno));
 			continue;
 		}
-
-		// TODO: log about new conneciton
 
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-		pthread_t thread; // TODO: do i need to save this thread? 
+		pthread_t thread; // TODO: do i need to save this thread?
 		int err = pthread_create(&thread, &attr, client_thread_start, (void *)(intptr_t)(client_fd));
 		pthread_attr_destroy(&attr);
 		if (err) {
@@ -105,14 +109,24 @@ static void listen_loop(int backlog_size) {
 	}
 }
 
-void *listen_thread_start(void *arg) {
-	intptr_t backlog_size = (intptr_t)arg; 
+static void *listen_main(void *arg) {
+	intptr_t backlog_size = (intptr_t)arg;
 	if (backlog_size > INT_MAX) {
 		log_fatal("Got backlog_size is more then maximum allowed: %zu", backlog_size);
-	} 
+	}
 
 	listen_loop((int)backlog_size);
+	master_thread_done();
 
 	return nullptr;
 }
 
+void listen_init(int backlog_size) {
+    pthread_t thread;
+    int err = pthread_create(&thread, nullptr, listen_main, (void*)(intptr_t)backlog_size);
+    if (err) {
+        log_fatal("Could not start listen thread: %s", strerror(err));
+    }
+    master_thread_add();
+    pthread_detach(thread);
+}

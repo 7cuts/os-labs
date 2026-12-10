@@ -4,7 +4,7 @@
 #include <errno.h>
 
 #include "proxy_defs.h"
-
+#include "master.h"
 #include "gc.h"
 
 // from cache.c
@@ -120,19 +120,31 @@ static void *gc_main(void *arg) {
 }
 
 
-int gc_init(size_t cache_limit) {
+void gc_init(size_t cache_limit) {
     limit     = cache_limit;
     high_mark = cache_limit / 10 * 8; // 80 %
     low_mark  = cache_limit / 10 * 4; // 40 %
-    return pthread_create(&thread, NULL, gc_main, NULL);
+    int err = pthread_create(&thread, NULL, gc_main, NULL);
+    if (err) log_fatal("Could not create gc thread: %s", strerror(err));
+    master_thread_add();
 }
 
-// TODO: use this to correctly shutdown
 void gc_shutdown(void) {
     MUTEX_CHECKED_LOCK(&lock);
     stopping = true;
+
+    // notify gc
     pthread_cond_signal(&wake_gc);
+    // notify all thrads who waits gc
     pthread_cond_broadcast(&space_freed);
     MUTEX_CHECKED_UNLOCK(&lock);
-    pthread_join(thread, NULL);
+
+    int err = pthread_join(thread, NULL);
+    if (err) {
+        log_warn("Failed to stop GC thread: %s", strerror(err));
+    } else {
+        log_info("GC thread stopped");
+    }
+
+    master_thread_done();
 }

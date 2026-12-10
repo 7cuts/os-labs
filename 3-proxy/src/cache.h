@@ -57,4 +57,6 @@ typedef struct Cache_Entry {
 Cache_Entry *entry_fetch(const Http_Request_Target *target);
 void entry_release(Cache_Entry *e);
 
+void cache_destroy();
+
 #endif

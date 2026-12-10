@@ -1,6 +1,8 @@
 #ifndef LISTEN_H
 #define LISTEN_H
 
-void *listen_thread_start(void *arg);
+#include <stddef.h>
+
+void listen_init(int backlog_size);
 
 #endif
