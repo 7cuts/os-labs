@@ -45,7 +45,7 @@ static void *signal_main(void *arg) {
     _exit(1);  // second signal
 }
 
-void master_init(void) {
+void master_init() {
     signal(SIGPIPE, SIG_IGN);
     sigemptyset(&set);
     sigaddset(&set, SIGINT);
@@ -58,7 +58,7 @@ void master_init(void) {
     pthread_detach(t);
 }
 
-bool master_stopping(void) {
+bool master_stopping() {
     return stopping;
 }
 
@@ -87,19 +87,19 @@ void master_conn_remove(Conn *c) {
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
-void master_thread_add(void) {
+void master_thread_add() {
     MUTEX_CHECKED_LOCK(&lock);
     threads++;
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
-void master_thread_done(void) {
+void master_thread_done() {
     MUTEX_CHECKED_LOCK(&lock);
     if (--threads == 0) pthread_cond_signal(&all_done);
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
-void master_wait_threads(void) {
+void master_wait_threads() {
     MUTEX_CHECKED_LOCK(&lock);
     while (threads > 0) pthread_cond_wait(&all_done, &lock);
     MUTEX_CHECKED_UNLOCK(&lock);

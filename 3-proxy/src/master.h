@@ -6,12 +6,12 @@ typedef struct Conn {
     int fd;
 } Conn;
 
-void master_init(void);
-bool master_stopping(void);
+void master_init();
+bool master_stopping();
 void master_set_listener(int fd);
 void master_conn_add(Conn *c, int fd);
 void master_conn_remove(Conn *c);
-void master_thread_add(void);
-void master_thread_done(void);
-void master_wait_threads(void);
+void master_thread_add();
+void master_thread_done();
+void master_wait_threads();
 #endif
