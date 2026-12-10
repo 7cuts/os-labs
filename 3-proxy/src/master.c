@@ -46,7 +46,6 @@ static void *signal_main(void *arg) {
 }
 
 void master_init() {
-    signal(SIGPIPE, SIG_IGN);
     sigemptyset(&set);
     sigaddset(&set, SIGINT);
     sigaddset(&set, SIGTERM);
