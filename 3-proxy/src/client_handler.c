@@ -13,12 +13,12 @@
 #include <pthread.h>
 #include <netdb.h>
 #include <unistd.h>
-
 #include "request_response.h"
 #include "target.h"
 #include "send.h"
 #include "proxy_defs.h"
 #include "log.h"
+#include "listen.h"
 #include "peer.h"
 #include "cache.h"
 #include "master.h"
@@ -140,6 +140,8 @@ out:
     master_conn_remove(&conn);
     if (close(client_fd) == -1) {
         plog_warn(peer, "Failed to close socket (%d) for client: %s", client_fd, strerror(errno));
+    } else {
+        listener_wake();
     }
     plog_info(peer, "Conneciton closed");
 

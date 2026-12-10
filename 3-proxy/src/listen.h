@@ -5,4 +5,7 @@
 
 void listen_init(int backlog_size);
 
+// call this funtion when you close a file descriptor
+void listener_wake();
+
 #endif

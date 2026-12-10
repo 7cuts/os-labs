@@ -11,7 +11,6 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <unistd.h>
-
 #include "proxy_defs.h"
 #include "gc.h"
 #include "cache.h"
@@ -19,6 +18,7 @@
 #include "send.h"
 #include "request_response.h"
 #include "master.h"
+#include "listen.h"
 
 // see https://troydhanson.github.io/uthash/userguide.html -> "Out of memory" section
 #define HASH_NONFATAL_OOM 1
@@ -133,7 +133,12 @@ static int connect_to_server(const Http_Request_Target *target) {
         fd = socket(ptr->ai_family, ptr->ai_socktype, ptr->ai_protocol);
 
         if (fd == -1) {
+            log_warn("Failed to create socket while connecting to server");
             continue;
+        }
+
+        if (errno == EMFILE || errno == ENFILE) {
+            log_warn("Failed to create socket: %s", strerror(errno));
         }
 
         err = connect(fd, ptr->ai_addr, ptr->ai_addrlen);
@@ -143,6 +148,8 @@ static int connect_to_server(const Http_Request_Target *target) {
 
         if (close(fd) == -1) {
             log_warn("Could not close socket for server connection: %s", strerror(errno));
+        } else {
+            listener_wake();
         }
         fd = -1;
     }
@@ -375,6 +382,8 @@ out:
     master_conn_remove(&conn);
     if (close(fd) == -1)
         log_warn("Failed to close server socket: %s", strerror(errno));
+    else
+        listener_wake();
 }
 
 void cache_destroy() {
