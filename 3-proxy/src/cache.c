@@ -294,7 +294,8 @@ static void download(Cache_Entry *e) {
 
     if (resp.status_code != 200) {
         log_debug("Do not cache response because got status NOT OK status code: %d", resp.status_code);
-        goto fail;
+        // hide it from hash table but let client receive it.
+        entry_remove(e);
     }
 
     ssize_t expected = get_content_length(&resp);
