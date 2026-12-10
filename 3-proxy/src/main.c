@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    size_t cache_size = DEFAULT_CACHE_SIZE;
+    size_t cache_size = 0;
 
     static const struct option long_options[] = {
         {"cache-size", required_argument, nullptr, 'c'},
@@ -96,6 +96,11 @@ int main(int argc, char **argv) {
                 print_usage(stderr, argv[0]);
                 return 1;
         }
+    }
+
+    if (cache_size == 0) {
+         cache_size = DEFAULT_CACHE_SIZE;
+         log_info("Using defaule cache size: %.2f MB", (float) cache_size / 1024 / 1024 );
     }
 
     if (optind < argc) {
