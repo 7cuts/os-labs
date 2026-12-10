@@ -31,6 +31,14 @@ curl -x 127.0.0.1:8080  --http1.0 http://example.com
 
 
 ## Видео с сайта kremlin.ru (параллельные запросы)
+
+Оно не работает, есть другое, которое работает прекрасно!
+
+```sh
+curl -x 127.0.0.1:8080 --http1.0 http://distribution.bbb3d.renderfarming.net/video/mp4/bbb_sunflower_1080p_30fps_normal.mp4 --output vid_0
+```
+
+
 ## Работа в ограниченных условиях 
 ### ulimit на число файловых дескрипторов
 ### ограничение памяти у malloc
