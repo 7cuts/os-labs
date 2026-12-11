@@ -10,7 +10,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include "cache.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 #include "proxy_defs.h"
 #include "log.h"
 #include "listen.h"
@@ -143,11 +143,11 @@ int main(int argc, char **argv) {
 
 
 
-    master_init(); // master thread should be the first inited thread
+    shutdown_watcher_init(); // master thread should be the first inited thread
     gc_init(cache_size);
     listen_init(port, SOMAXCONN);
 
-    master_wait_threads();
+    shutdown_watcher_wait_threads();
 
     cache_destroy();
 

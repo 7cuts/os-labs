@@ -6,7 +6,7 @@
 #include <netdb.h>
 #include <unistd.h>
 #include "cache.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 #include "entry.h"
 #include "listen.h"
 #include "send.h"
@@ -29,7 +29,7 @@ void download_cache_entry(Cache_Entry *e) {
         return;
     }
 
-    master_conn_add(&conn, fd);
+    shutdown_watcher_conn_add(&conn, fd);
 
     if (send_request(fd, &e->target) == -1)
         goto fail;
@@ -91,7 +91,7 @@ void download_cache_entry(Cache_Entry *e) {
         entry_publish(e, n, CACHE_ENTRY_IN_PROGRESS);
     }
 
-    if (master_stopping()) {
+    if (shutdown_wathcer_stopping()) {
         goto fail;
     }
 
@@ -107,7 +107,7 @@ void download_cache_entry(Cache_Entry *e) {
 fail:
     entry_fail(e);
 out:
-    master_conn_remove(&conn);
+    shutdown_watcher_conn_remove(&conn);
     if (close(fd) == -1)
         log_warn("Failed to close server socket: %s", strerror(errno));
     else

@@ -4,7 +4,7 @@
 #include <errno.h>
 
 #include "proxy_defs.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 #include "gc.h"
 
 // from cache.c
@@ -145,7 +145,7 @@ void gc_init(size_t cache_limit) {
     low_mark  = cache_limit / 10 * 4; // 40 %
     int err = pthread_create(&thread, NULL, gc_main, NULL);
     if (err) log_fatal("Could not create gc thread: %s", strerror(err));
-    master_thread_add();
+    shutdown_watcher_thread_add();
 }
 
 void gc_shutdown(void) {

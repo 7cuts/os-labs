@@ -13,7 +13,7 @@
 #include "proxy_defs.h"
 #include "cache.h"
 #include "log.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 #include "entry.h"
 #include "lru.h"
 // for more info: https://troydhanson.github.io/uthash/userguide.html -> "Out of memory" section
@@ -85,7 +85,7 @@ Cache_Entry *cache_fetch(const Http_Request_Target *target) {
         entry = nullptr;
         goto out;
     }
-    master_thread_add();
+    shutdown_watcher_thread_add();
     pthread_detach(thread);
 
 

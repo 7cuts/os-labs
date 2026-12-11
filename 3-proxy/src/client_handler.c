@@ -21,7 +21,7 @@
 #include "listen.h"
 #include "peer.h"
 #include "cache.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 #include "entry.h"
 
 
@@ -86,7 +86,7 @@ void *client_thread_start(void *arg) {
     int client_fd = (int)(intptr_t)arg;
     assert(client_fd > 0);
 
-    master_conn_add(&conn, client_fd);
+    shutdown_watcher_conn_add(&conn, client_fd);
 
     peer2str(client_fd, peer, sizeof(peer));
     plog_info(peer, "Connected");
@@ -138,7 +138,7 @@ void *client_thread_start(void *arg) {
     entry_release(entry);
 
 out:
-    master_conn_remove(&conn);
+    shutdown_watcher_conn_remove(&conn);
     if (close(client_fd) == -1) {
         plog_warn(peer, "Failed to close socket (%d) for client: %s", client_fd, strerror(errno));
     } else {

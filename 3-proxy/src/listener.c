@@ -11,7 +11,7 @@
 #include "proxy_defs.h"
 #include "client_handler.h"
 #include "log.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 
 static pthread_mutex_t fd_lock = PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP;
 static pthread_cond_t fd_freed = PTHREAD_COND_INITIALIZER;
@@ -61,7 +61,7 @@ static int create_listen_socket() {
 	if (listen(fd, listen_backlog_size) == -1) {
 		goto failed;
 	}
-	master_set_listener(fd);
+	shutdown_watcher_set_listener(fd);
 
 	log_info("Listening on port %d", listen_port);
 
@@ -82,7 +82,7 @@ out:
 
 static void wait_for_close(long seen) {
     MUTEX_CHECKED_LOCK(&fd_lock);
-    while (fd_closed == seen && !master_stopping()) {
+    while (fd_closed == seen && !shutdown_wathcer_stopping()) {
         pthread_cond_wait(&fd_freed, &fd_lock);
         log_debug("listener was woken up");
     }
@@ -110,13 +110,13 @@ static void listen_loop() {
 	socklen_t socklen = sizeof(client_addr);
 
 	// main listenr loop begins here
-	while (!master_stopping()) {
+	while (!shutdown_wathcer_stopping()) {
 	    long seen = fd_count();
 	    int client_fd = accept(listen_fd, (struct sockaddr *)&client_addr, &socklen);
 
 		if (client_fd == -1) {
 		    int errno_save = errno;
-		    if (master_stopping()) {
+		    if (shutdown_wathcer_stopping()) {
 				break;
 			}
 
@@ -166,6 +166,6 @@ void listen_init(uint16_t port, int backlog_size) {
     if (err) {
         log_fatal("Could not start listen thread: %s", strerror(err));
     }
-    master_thread_add();
+    shutdown_watcher_thread_add();
     pthread_detach(thread);
 }

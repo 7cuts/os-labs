@@ -8,8 +8,8 @@ add_project_arguments('-fno-omit-frame-pointer', language: 'c')
 incdir = include_directories('src/include')
 
 sources = ['src/client_handler.c',
-            'src/master.c',
-            'src/listen.c',
+            'src/shutdown_watcher.c',
+            'src/listener.c',
 
             'src/cache/cache.c',
             'src/cache/download.c',

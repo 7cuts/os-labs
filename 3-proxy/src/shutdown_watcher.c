@@ -6,7 +6,7 @@
 #include <unistd.h>
 
 #include "proxy_defs.h"
-#include "master.h"
+#include "shutdown_watcher.h"
 #include "gc.h"
 
 #define SHUTDOWN_TIMEOUT_SECONDS 10
@@ -20,7 +20,7 @@ static atomic_bool stopping;
 static sigset_t set;
 
 
-static void *signal_main(void *arg) {
+static void *shutdown_watcher_main(void *arg) {
     int sig;
     sigwait(&set, &sig);
     alarm(SHUTDOWN_TIMEOUT_SECONDS); // SIGALARM will kill the process
@@ -45,23 +45,23 @@ static void *signal_main(void *arg) {
     _exit(1);  // second signal
 }
 
-void master_init() {
+void shutdown_watcher_init() {
     sigemptyset(&set);
     sigaddset(&set, SIGINT);
     sigaddset(&set, SIGTERM);
     pthread_sigmask(SIG_BLOCK, &set, NULL); // threads will inherit this mask
 
     pthread_t t;
-    int err = pthread_create(&t, NULL, signal_main, NULL);
+    int err = pthread_create(&t, NULL, shutdown_watcher_main, NULL);
     if (err) log_fatal("Could not create signal thread: %s", strerror(err));
     pthread_detach(t);
 }
 
-bool master_stopping() {
+bool shutdown_wathcer_stopping() {
     return stopping;
 }
 
-void master_set_listener(int fd) {
+void shutdown_watcher_set_listener(int fd) {
     MUTEX_CHECKED_LOCK(&lock);
     listener = fd;
     if (stopping && fd != -1) shutdown(fd, SHUT_RDWR);
@@ -69,7 +69,7 @@ void master_set_listener(int fd) {
 }
 
 // add conection to the head of list
-void master_conn_add(Conn *c, int fd) {
+void shutdown_watcher_conn_add(Conn *c, int fd) {
     MUTEX_CHECKED_LOCK(&lock);
     *c = (Conn){ .next = conns, .fd = fd };
     if (conns) conns->prev = c;
@@ -78,7 +78,7 @@ void master_conn_add(Conn *c, int fd) {
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
-void master_conn_remove(Conn *c) {
+void shutdown_watcher_conn_remove(Conn *c) {
     MUTEX_CHECKED_LOCK(&lock);
     if (c->prev) c->prev->next = c->next;
     else         conns = c->next;
@@ -86,7 +86,7 @@ void master_conn_remove(Conn *c) {
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
-void master_thread_add() {
+void shutdown_watcher_thread_add() {
     MUTEX_CHECKED_LOCK(&lock);
     threads++;
     MUTEX_CHECKED_UNLOCK(&lock);
@@ -98,7 +98,7 @@ void master_thread_done() {
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
-void master_wait_threads() {
+void shutdown_watcher_wait_threads() {
     MUTEX_CHECKED_LOCK(&lock);
     while (threads > 0) pthread_cond_wait(&all_done, &lock);
     MUTEX_CHECKED_UNLOCK(&lock);
