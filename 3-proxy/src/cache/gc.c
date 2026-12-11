@@ -26,12 +26,14 @@ static bool requested,
             stopping,
             oom;
 
+
 static void request_gc(void) {
     if (!requested) {
         requested = true;
         pthread_cond_signal(&wake_gc);
     }
 }
+
 
 static bool try_reserve(size_t sz) {
     bool ok = sz <= limit - allocated;
@@ -42,6 +44,7 @@ static bool try_reserve(size_t sz) {
     return ok;
 }
 
+
 void gc_check() {
     MUTEX_CHECKED_LOCK(&lock);
     if (allocated > high_mark) {
@@ -50,14 +53,17 @@ void gc_check() {
     MUTEX_CHECKED_UNLOCK(&lock);
 }
 
+
 size_t gc_memory_limit() {
     return limit;
 }
+
 
 static void unreserve(size_t sz) {
     allocated -= sz;
     pthread_cond_broadcast(&space_freed);
 }
+
 
 void *gc_alloc(size_t size, bool may_block) {
     MUTEX_CHECKED_LOCK(&lock);

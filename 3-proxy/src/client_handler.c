@@ -22,10 +22,11 @@
 #include "peer.h"
 #include "cache.h"
 #include "master.h"
+#include "entry.h"
 
 
-_Thread_local char peer[INET6_ADDRSTRLEN + 8 /*port len*/];
-_Thread_local Conn conn;
+thread_local char peer[INET6_ADDRSTRLEN + 8 /*port len*/];
+thread_local Conn conn;
 
 
 static inline bool is_get_method(const char *method, size_t method_len) {
@@ -127,7 +128,7 @@ void *client_thread_start(void *arg) {
     }
 
     // TODO: wait on a cache block
-    Cache_Entry *entry = entry_fetch(&target);
+    Cache_Entry *entry = cache_fetch(&target);
     if (!entry) {
         send_error(client_fd, 500, "TODO: what error should i send?");
         goto out;

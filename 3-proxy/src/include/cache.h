@@ -55,9 +55,7 @@ typedef struct Cache_Entry {
     UT_hash_handle hh;
 } Cache_Entry;
 
-Cache_Entry *entry_fetch(const Http_Request_Target *target);
-void entry_release(Cache_Entry *e);
-
+Cache_Entry *cache_fetch(const Http_Request_Target *target);
 void cache_destroy();
 
 #endif
