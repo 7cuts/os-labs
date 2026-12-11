@@ -37,14 +37,12 @@ void entry_destroy(Cache_Entry *e) {
 // entry right now. When we delete it, we make it
 // unreachable for other threads that want to HASH_FIND it.
 //
-// Entry could be freed in 4 cases:
+// Normally entry could be freed in 3 cases:
 //   1) Nobody have seen entry yet. (i.e. it hasn't been published)
 //   2) GC holds the lock, and it founds that entry->refcnt == 0
-//   3) Last reader notices then --entry->refcnt == 0 && !entry->in_cache.
+//   3) Last reader notices that --entry->refcnt == 0 && !entry->in_cache.
 //      That means even a GC does not know about this entry. Probably it was
-//      removed due to error. (check the entry->state)
-//   4) i am not sure about it... but maybe we shuould do something special when
-//      proxy is terminating ...
+//      removed due to error. (entry->state can tell about it)
 void entry_remove(Cache_Entry *e) {
     MUTEX_CHECKED_LOCK(&cache_lock);
     if (e->in_cache) {
