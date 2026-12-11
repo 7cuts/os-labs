@@ -10,7 +10,7 @@
 #define PICOHTTP_CONT -2
 
 Status recv_request(int sock_fd, Http_Request *req) {
-    memset(req, 0, sizeof(*req)); // TODO: do i really nied it?
+    memset(req, 0, sizeof(*req)); // it is for the hashing purposes.
     ssize_t nread;
     for (;;) {
         // read the requeset
