@@ -7,7 +7,7 @@ void *gc_alloc(size_t size, bool may_block);
 
 void gc_free(void *ptr, size_t size);
 
-void gc_shutdown(void);
+void gc_shutdown();
 
 void gc_init(size_t cache_limit);
 

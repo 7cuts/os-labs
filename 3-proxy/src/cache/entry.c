@@ -5,6 +5,7 @@
 #include "gc.h"
 #include "lru.h"
 
+// from lock.c
 extern pthread_mutex_t cache_lock;
 extern Cache_Entry* hashmap;
 
