@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #include "proxy_defs.h"
-#include "parser/picohttpparser.h"
+#include "picohttpparser.h"
 
 typedef enum Status {
     STATUS_SUCCESS,
@@ -20,7 +20,7 @@ typedef struct Http_Request {
     int         minor_version;
 
     char        buf[CLIENT_REQUSET_BUF_SIZE];
-    size_t      buf_len; 
+    size_t      buf_len;
     size_t      prev_buf_len;
 
     const char *method; // points into buf
@@ -35,7 +35,7 @@ typedef struct Http_Request {
 
 typedef struct Http_Response {
     // status, headers, 2 empty strings. buf + nparsed is the start of a body
-    int         nparsed; 
+    int         nparsed;
     int         minor_version;
     int         status_code;
 

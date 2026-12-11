@@ -7,14 +7,14 @@ project(
 add_project_arguments('-fno-omit-frame-pointer', language: 'c')
 incdir = include_directories('include')
 
-sources = ['parser/picohttpparser.c',
-            'client_handler.c',
+sources = ['client_handler.c',
             'cache.c',
             'main.c',
             'master.c',
             'log.c',
             'listen.c',
             'peer.c',
+            'picohttpparser.c',
             'request_response.c',
             'send.c',
             'target.c',
