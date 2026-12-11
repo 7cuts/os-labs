@@ -21,7 +21,7 @@ sources = ['src/client_handler.c',
             'src/cli/main.c',
             'src/cli/log.c',
 
-            'src/utils/peer.c',
+            'src/utils/peer2str.c',
             'src/utils/picohttpparser.c',
             'src/utils/parse_request.c',
             'src/utils/parse_response.c',
