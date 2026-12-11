@@ -23,10 +23,11 @@ sources = ['src/client_handler.c',
 
             'src/utils/peer.c',
             'src/utils/picohttpparser.c',
-            'src/utils/request_response.c',
+            'src/utils/parse_request.c',
+            'src/utils/parse_response.c',
+            'src/utils/parse_target.c',
             'src/utils/send_all.c',
             'src/utils/send_error.c',
-            'src/utils/target.c',
           ]
 
 
