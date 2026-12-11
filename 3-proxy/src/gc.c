@@ -118,7 +118,9 @@ static void *gc_main(void *arg) {
 
         size_t want = 0;
         if (oom) {
-            want = allocated; // try to free as much as possible
+            // try to free as much as possible
+            // see where oom appears in cache.c for more info
+            want = allocated;
             oom = false;
         } else if (allocated > low_mark) {
             want = allocated - low_mark;
