@@ -20,7 +20,11 @@
 #include "master.h"
 #include "listen.h"
 
-// see https://troydhanson.github.io/uthash/userguide.html -> "Out of memory" section
+// for more info: https://troydhanson.github.io/uthash/userguide.html -> "Out of memory" section
+// Если у HASH_ADD не получится саллоцировать память под свои внутренние нужды,
+// то он не упадёт с ошибкой, а выполнит `uthash_nonfatal_oom(elt)`. В данном случае,
+// в Cache_Etry будет выставлен флажок OOM. Сама entry аллоцирована, но для добавления её в хэш-таблицу
+// памяти не хватило
 #define HASH_NONFATAL_OOM 1
 #define uthash_nonfatal_oom(elt) ((elt)->oom = true)
 #include "uthash.h"
