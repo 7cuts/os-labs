@@ -127,7 +127,6 @@ void *client_thread_start(void *arg) {
         goto out;
     }
 
-    // TODO: wait on a cache block
     Cache_Entry *entry = cache_fetch(&target);
     if (!entry) {
         send_error(client_fd, 500, "TODO: what error should i send?");
