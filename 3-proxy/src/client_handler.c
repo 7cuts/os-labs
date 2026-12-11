@@ -115,7 +115,7 @@ void *client_thread_start(void *arg) {
     }
 
     Http_Request_Target target;
-    // since we youse target as key in the hash table we
+    // since we use target as key in the hash table we
     // should zero all padding bytes in this structure to
     // make bytes in `target` structure simillar on every
     // connection with the same target

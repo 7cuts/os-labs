@@ -399,6 +399,7 @@ void cache_destroy() {
     }
 }
 
+// debug thing. not used by default
 void *cache_monitor_thread(void *arg) {
     for (;;) {
         sleep(4);
