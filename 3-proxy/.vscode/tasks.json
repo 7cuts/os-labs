@@ -1,0 +1,38 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "meson",
+			"target": "proxy:executable",
+			"mode": "build",
+			"problemMatcher": [],
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			},
+			"label": "Meson: Build proxy:executable"
+		}
+	]
+}
+
+// {
+//   "version": "2.0.0",
+//   "tasks": [
+//     {
+//       "label": "Meson Build",
+//       "type": "shell",
+//       "command": "meson compile -C builddir",
+//       "group": {
+//         "kind": "build",
+//         "isDefault": true
+//       },
+//       "problemMatcher": {
+//         "base": "$gcc",
+//         "fileLocation": [
+//           "relative",
+//           "${workspaceFolder}/builddir"
+//         ]
+//       }
+//     }
+//   ]
+// }
